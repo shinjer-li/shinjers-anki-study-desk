@@ -10,7 +10,7 @@ in one window. Built for Step 1 students using AnKing-style decks, and it works 
 You need **Anki 24.11 or newer** on Windows, macOS or Linux.
 
 **From AnkiWeb (easiest):** in Anki, go to **Tools › Add-ons › Get Add-ons…**, enter the code
-**`ANKIWEB_CODE`** and restart Anki.
+**`1516024775`** and restart Anki.
 
 **From GitHub:** download `shinjers_study_desk.ankiaddon` from the
 [latest release](https://github.com/shinjer-li/shinjers-anki-study-desk/releases/latest) and

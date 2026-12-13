@@ -45,7 +45,10 @@ class QAction:
 
 hooks = types.SimpleNamespace(state_shortcuts_will_change=[], state_did_change=[], profile_did_open=[],
                               reviewer_did_show_answer=[], operation_did_execute=[],
-                              webview_will_set_content=[], webview_will_show_context_menu=[])
+                              webview_will_set_content=[], webview_will_show_context_menu=[],
+                              editor_did_init=[], editor_did_load_note=[],
+                              webview_did_receive_js_message=[], add_cards_did_add_note=[],
+                              browser_will_show=[], browser_sidebar_will_show_context_menu=[])
 CONFIG = {}
 class Form: pass
 class MW:

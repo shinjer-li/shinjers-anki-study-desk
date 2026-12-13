@@ -62,6 +62,12 @@ It also adds review keys for AnKing cards: `c` reveals the next cloze and `v` re
 text with the clozes filled in. Open next hint and Open all hints (First Aid, Bootcamp…) can be
 bound too.
 
+**Making cards** covers the Add, Edit and Browse windows. `Ctrl+Shift+C` adds a new cloze,
+`Ctrl+Shift+B` reuses the same cloze number, `Ctrl+Shift+K` removes the cloze at the cursor
+(`Ctrl+Z` undoes any of these). `Ctrl+Shift+O` turns AnKing's One by one on or off,
+`Ctrl+Shift+G` duplicates the note, and `Ctrl+Shift+U` in the Browser shows the deck's cards
+that aren't suspended.
+
 ![Keyboard](docs/screenshots/keyboard.png)
 
 ### Settings and About

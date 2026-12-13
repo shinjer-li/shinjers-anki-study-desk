@@ -3,8 +3,8 @@
   const TABS = [
     ["study_day", "calendar", "Study Day",
       "Today's reviews and new cards next to your usual range, flagged H or L when they're outside it. " +
-      "Study ahead pulls upcoming reviews into a temporary deck; Freeze pauses reviews for a break " +
-      "so they don't pile up. Also a forecast, your pace, and a history you can undo."],
+      "Study ahead pulls upcoming reviews into a temporary deck; Freeze pauses reviews in your chosen decks " +
+      "for a break so they don't pile up (frozen decks show blue with a ❄). Also a forecast, your pace, and a history you can undo."],
     ["trouble", "target", "Trouble Spots",
       "Topics ranked by how often you miss them, grouped by First Aid section, Pathoma chapter, " +
       "Boards & Beyond or Sketchy video, organ system, subdeck or any tag. Click a topic to see its cards, " +
@@ -24,7 +24,7 @@
       ["settings", "Open Settings"]],
     ["Check Study Day before you review.",
       "See what's left today and how long it should take. If you have time to spare, Study ahead " +
-      "pulls tomorrow's reviews in now. Going away? Freeze pauses reviews until you're back.",
+      "pulls tomorrow's reviews in now. Going away? Freeze pauses reviews in your chosen decks until you're back.",
       ["study_day", "Open Study Day"]],
     ["Look at Trouble Spots once a week.",
       "Pick a grouping (First Aid sections is a good start) and a period. The topics at the top " +

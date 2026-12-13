@@ -137,7 +137,7 @@ def test_freeze_cycle():
     today0 = col.sched.today
     learn_due0 = due(col, learn[0])
 
-    core.freeze(col, start_tomorrow=False)
+    core.freeze(col, start_tomorrow=False, deck_ids=scope)
     assert core.get_state(col)["frozen"]
     assert core.days_to_catch_up(col) == 0
 
@@ -145,7 +145,7 @@ def test_freeze_cycle():
     set_today(col, 3)
     assert col.sched.today == today0 + 3
     assert core.days_to_catch_up(col) == 3
-    days, changes = core.catch_up(col, scope)
+    days, changes = core.catch_up(col)
     assert days == 3
     assert {c[0] for c in changes} == set(a + a_later + learn)
     # Cards due on the freeze day are due "today" again; nothing piled up.
@@ -182,11 +182,131 @@ def test_freeze_start_tomorrow():
     assert core.days_to_catch_up(col) == 0  # tomorrow is the first day off
     set_today(col, 1)
     assert core.days_to_catch_up(col) == 1
-    core.catch_up(col, [])
+    core.catch_up(col)
     # Two days later, you see what was due the day after you froze.
     assert all(due(col, c) == col.sched.today for c in a)
     assert col.sched.today == today0 + 2
     print("freeze start tomorrow ok")
+
+
+def test_freeze_keeps_its_decks():
+    # The decks are fixed when the freeze starts: only A is frozen, B carries on,
+    # even if the Decks setting changes later.
+    col = make_col()
+    a = add_cards(col, "A", 2, due_in=0)
+    b = add_cards(col, "B", 2, due_in=0)
+    today0 = col.sched.today
+    settings = core.get_settings(col)
+    settings["decks"] = [col.decks.id("A")]
+    core.save_settings(col, settings)
+    core.freeze(col, start_tomorrow=False)
+    assert core.frozen_decks(col) == [col.decks.id("A")]
+    assert core.deck_label(col, core.frozen_decks(col)) == ("A", "A")
+
+    settings["decks"] = []  # would mean all decks
+    core.save_settings(col, settings)
+    set_today(col, 2)
+    days, changes = core.catch_up(col)
+    assert days == 2 and {c[0] for c in changes} == set(a)
+    assert all(due(col, c) == today0 for c in b)
+
+    core.unfreeze(col)
+    assert core.get_state(col)["freezes"] == [] and not core.frozen_scope(col)
+    print("freeze keeps its decks ok")
+
+
+def test_freeze_decks_separately():
+    col = make_col()
+    a = add_cards(col, "A", 2, due_in=0)
+    a_sub = add_cards(col, "A::Sub", 1, due_in=0)
+    b = add_cards(col, "B", 2, due_in=0)
+    c = add_cards(col, "C", 1, due_in=0)
+    ida, idb, idsub = col.decks.id("A"), col.decks.id("B"), col.decks.id("A::Sub")
+    today0 = col.sched.today
+
+    # A on day 0; B two days later, from tomorrow.
+    core.freeze(col, False, [ida])
+    set_today(col, 2)
+    days, changes = core.catch_up(col)
+    assert days == 2 and {x[0] for x in changes} == set(a + a_sub)
+    core.freeze(col, True, [ida, idb])  # A is frozen already: only B is added
+    assert [f["deck"] for f in core.get_state(col)["freezes"]] == [ida, idb]
+    assert core.unfrozen_roots(col, [ida, idb]) == []
+    assert core.unfrozen_roots(col, [idsub]) == []  # covered by A
+    assert core.unfrozen_roots(col, []) == [None]
+    assert core.frozen_scope(col) == {ida, idsub, idb}
+    st = core.get_state(col)
+    assert core.paused_days(col, st["freezes"][0]) == 3
+    assert core.paused_days(col, st["freezes"][1]) == 0
+    assert st["freezes"][0]["frozen_at"] != st["freezes"][1]["frozen_at"]
+
+    set_today(col, 2)  # day 4: A moves 2 days, B 1 (its first day off was day 3)
+    days, changes = core.catch_up(col)
+    assert days == 2
+    assert all(due(col, x) == col.sched.today for x in a + a_sub)
+    assert all(due(col, x) == today0 + 1 for x in b)
+    assert all(due(col, x) == today0 for x in c)
+
+    # A frozen deck plus All decks: a card under both moves once per day.
+    core.freeze(col, False, [])
+    assert core.frozen_scope(col) is None and core.frozen_decks(col) == []
+    set_today(col, 1)
+    core.catch_up(col)
+    assert all(due(col, x) == col.sched.today for x in a)
+    assert all(due(col, x) == today0 + 2 for x in b)
+    assert all(due(col, x) == today0 + 1 for x in c)
+
+    # Unfreeze just A; B and All decks stay.
+    prev = core.unfreeze(col, [str(ida)])
+    assert core.thawed(prev, core.get_state(col)) == [[ida, prev["freezes"][0]["frozen_at"]]]
+    assert [core.freeze_key(f) for f in core.get_state(col)["freezes"]] == [str(idb), "all"]
+    core.unfreeze(col, ["all"])
+    assert core.frozen_decks(col) == [idb]
+
+    # A deleted deck's freeze drops away.
+    col.decks.remove([idb])
+    assert not core.get_state(col)["frozen"]
+    print("freeze decks separately ok")
+
+
+def test_old_freeze_state_migrates():
+    col = make_col()
+    ida, idb = col.decks.id("A"), col.decks.id("B")
+    today = col.sched.today
+    old = {"frozen": True, "frozen_at": 1000, "frozen_day": today - 2,
+           "first_paused_day": today - 2, "last_shift_day": today - 1,
+           "frozen_decks": [ida, idb]}
+    col.set_config(core.STATE_KEY, old)
+    st = core.get_state(col)
+    assert st["frozen"] and [f["deck"] for f in st["freezes"]] == [ida, idb]
+    assert "frozen_decks" not in st and core.days_to_catch_up(col) == 1
+    assert core.paused_days(col) == 3
+
+    # Even older: no deck list, so it followed the Decks setting.
+    old.update(frozen_decks=None)
+    col.set_config(core.STATE_KEY, old)
+    assert core.frozen_decks(col) == []
+    settings = core.get_settings(col)
+    settings["decks"] = [idb]
+    core.save_settings(col, settings)
+    assert core.frozen_decks(col) == [idb]
+
+    # Undoing an old unfreeze entry brings back the old freeze.
+    core.unfreeze(col)
+    core.undo_entry(col, {"kind": "unfreeze", "data": {"prev": old}})
+    assert core.frozen_decks(col) == [idb]
+    assert core.get_state(col)["freezes"][0]["last_shift_day"] == today
+    print("old freeze state ok")
+
+
+def test_deck_label():
+    col = make_col()
+    ids = [col.decks.id(n) for n in ("Cardio", "Renal", "Pulm")]
+    assert core.deck_label(col, []) == ("All decks", "all your decks")
+    assert core.deck_label(col, ids[:1]) == ("Cardio", "Cardio")
+    assert core.deck_label(col, ids[:2]) == ("Cardio and Renal", "Cardio and Renal")
+    assert core.deck_label(col, ids) == ("3 decks", "Cardio, Renal and Pulm")
+    print("deck label ok")
 
 
 def test_ahead_learning_cards_use_real_due():
@@ -222,7 +342,7 @@ def test_freeze_removes_study_ahead_and_shifts_filtered():
     odue0 = col.get_card(a[0]).odue
     assert odue0
     set_today(col, 2)
-    days, changes = core.catch_up(col, [])
+    days, changes = core.catch_up(col)
     assert days == 2
     assert col.get_card(a[0]).odue == odue0 + 2
     print("filtered shift ok")
@@ -238,7 +358,7 @@ def test_undo_entries_and_history():
     prev = core.freeze(col, start_tomorrow=False)
     hist.add("freeze", "Froze", {"prev": prev})
     set_today(col, 1)
-    days, changes = core.catch_up(col, [])
+    days, changes = core.catch_up(col)
     hist.add("shift", "Shift", {"days": days, "changes": changes})
     prev = core.unfreeze(col)
     hist.add("unfreeze", "Unfroze", {"prev": prev})
@@ -249,7 +369,7 @@ def test_undo_entries_and_history():
     core.undo_entry(col, hist2.last_active())
     hist2.last_active()["undone"] = True
     st = core.get_state(col)
-    assert st["frozen"] and st["last_shift_day"] == col.sched.today
+    assert st["frozen"] and st["freezes"][0]["last_shift_day"] == col.sched.today
     assert core.days_to_catch_up(col) == 0
     core.undo_entry(col, hist2.last_active())
     hist2.last_active()["undone"] = True
@@ -280,6 +400,28 @@ def test_deleted_decks_in_settings():
     add_cards(col, 'Weird "deck" (1)*', 3, due_in=1)
     assert core.ahead_count(col, [weird], 1) == 3
     print("deck handling ok")
+
+
+def test_forecast_pullable_matches_study_ahead():
+    """The forecast's "can be studied ahead" shading is what Study ahead pulls:
+    not today's cards, learning cards included, nothing past AHEAD_MAX_DAYS."""
+    col = make_col()
+    add_cards(col, "Pulm", 2, due_in=0)
+    add_cards(col, "Pulm", 1, due_in=-3)
+    add_cards(col, "Pulm", 2, due_in=1)
+    add_cards(col, "Pulm", 1, due_in=2, learning=True)
+    add_cards(col, "Pulm", 4, due_in=core.AHEAD_MAX_DAYS)
+    add_cards(col, "Pulm", 5, due_in=core.AHEAD_MAX_DAYS + 1)
+    p = col.decks.id("Pulm")
+    fc = core.forecast(col, [p], 10)
+    assert fc["due"][0] == 3 and fc["pullable"][0] == 0, fc
+    assert fc["pullable"][1:3] == [2, 1], fc
+    assert fc["pullable"][core.AHEAD_MAX_DAYS] == 4, fc
+    assert fc["due"][core.AHEAD_MAX_DAYS + 1] == 5 and fc["pullable"][core.AHEAD_MAX_DAYS + 1] == 0, fc
+    # Each day's shading adds up to what a Study Ahead deck of that size would take.
+    counts = core.ahead_counts(col, [p], core.AHEAD_MAX_DAYS)
+    assert counts[-1] == sum(fc["pullable"]), (counts, fc)
+    print("forecast pullable ok")
 
 
 def in_undo_step(col, label, fn):
@@ -437,9 +579,9 @@ def test_reconcile_edit_undo_redo_and_delete():
 
     # Freeze, unfreeze: the freeze entry is ended, not undone.
     prev = in_undo_step(col, "Freeze Reviews", lambda c: core.freeze(c, False))
-    add("freeze", {"prev": prev, "frozen_at": core.get_state(col)["frozen_at"]})
+    add("freeze", {"prev": prev, "frozen_at": core.get_state(col)["freezes"][0]["frozen_at"]})
     prev = in_undo_step(col, "Unfreeze Reviews", core.unfreeze)
-    add("unfreeze", {"prev": prev})
+    add("unfreeze", {"prev": prev, "thawed": core.thawed(prev, core.get_state(col))})
     core.reconcile(col, entries)
     assert not entries[1]["undone"] and entries[1]["note"] == "Ended when you unfroze"
     assert not entries[2]["undone"]
@@ -452,7 +594,7 @@ def test_reconcile_edit_undo_redo_and_delete():
 
     # Shift entries only flip on Edit > Undo, not because a card was reviewed.
     set_today(col, 1)
-    days, changes = in_undo_step(col, "Frozen Day", lambda c: core.catch_up(c, []))
+    days, changes = in_undo_step(col, "Frozen Day", core.catch_up)
     add("shift", {"days": days, "changes": changes})
     for cid, *_ in changes:
         card = col.get_card(cid)

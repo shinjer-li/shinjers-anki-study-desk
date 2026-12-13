@@ -140,9 +140,13 @@
       ${groups || `<p class="kb-empty">No shortcuts match “${esc(filter)}”.</p>`}`;
 
     if (filterFocus) {
+      // Copy the caret first: focus() fires focusin, which would overwrite filterFocus
+      // with the new input's caret (0), so each letter typed went in at the start.
+      const [start, end] = filterFocus;
       const inp = el.querySelector(".kb-filter input");
       inp.focus();
-      try { inp.setSelectionRange(filterFocus[0], filterFocus[1]); } catch (e) { /* ignore */ }
+      try { inp.setSelectionRange(start, end); } catch (e) { /* ignore */ }
+      filterFocus = [start, end];
     }
     bind(el);
   }

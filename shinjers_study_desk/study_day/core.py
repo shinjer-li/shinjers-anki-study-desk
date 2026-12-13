@@ -10,9 +10,11 @@ Study ahead -- pulls cards due in the next N days into a filtered deck
     sends any unfinished cards back home untouched. The deck is removed
     automatically once it's empty, or at the start of the next day.
 
-Freeze -- while frozen, each new day pushes every scheduled card in the
-    chosen decks back by a day, so nothing becomes due and nothing piles up.
-    After unfreezing you pick up exactly where you stopped.
+Freeze -- each deck is frozen on its own (freeze Cardio Monday and Renal
+    Wednesday). While a deck is frozen, each new day pushes its scheduled
+    cards back by a day, so nothing becomes due and nothing piles up. Other
+    decks carry on as normal. After unfreezing a deck you pick up exactly
+    where you stopped.
 
 Every change is recorded in a small history file so it can be undone later,
 even after restarting Anki. Card undo only touches cards that still have the
@@ -24,6 +26,7 @@ from __future__ import annotations
 import json
 import os
 import time
+from typing import Callable
 
 from anki.collection import Collection, SearchNode
 from anki.decks import FilteredDeckConfig
@@ -34,6 +37,8 @@ STATE_KEY = "study_day_control_state"
 SETTINGS_KEY = "study_day_control_settings"
 AHEAD_DECK_NAME = "Study Ahead"
 HISTORY_LIMIT = 50
+# Study ahead pulls cards due in the next 1 to this many days.
+AHEAD_MAX_DAYS = 7
 DEFAULT_SECS_PER_REVIEW = 10.0
 # With no history of your own, assume a new card takes about this many reviews
 # worth of time to get through its learning steps.
@@ -44,11 +49,12 @@ NEW_CARD_STEPS = 3
 TIMESTAMP_CUTOFF = 1_000_000_000
 
 DEFAULT_STATE = {
-    "frozen": False,
-    "frozen_at": None,  # epoch seconds, for display
-    "frozen_day": None,  # sched.today when freeze started
-    "first_paused_day": None,  # frozen_day, or the day after if starting tomorrow
-    "last_shift_day": None,  # cards have been pushed back through this day
+    # One per frozen deck: {"deck": deck id, or None for all decks,
+    #   "frozen_at": epoch seconds (also ties history entries to it),
+    #   "first_paused_day": sched.today the break starts (the day after if
+    #       starting tomorrow),
+    #   "last_shift_day": its cards have been pushed back through this day}
+    "freezes": [],
     "ahead_deck_id": None,
     # The current Study Ahead build. built_at (ms) ties history entries to it.
     "ahead_built_at": None,
@@ -74,12 +80,48 @@ BANNER_MODES = ("full", "compact", "off")
 # ── State and settings (stored in the collection, so they follow the profile) ─
 
 
+# Freeze fields of versions before per-deck freezes.
+OLD_FREEZE_KEYS = ("frozen_at", "frozen_day", "first_paused_day", "last_shift_day", "frozen_decks")
+
+
 def get_state(col: Collection) -> dict:
-    return {**DEFAULT_STATE, **(col.get_config(STATE_KEY, None) or {})}
+    """The saved state, plus "frozen": whether any deck is frozen."""
+    stored = col.get_config(STATE_KEY, None) or {}
+    state = {**DEFAULT_STATE, **stored}
+    state["freezes"] = [
+        f for f in _freezes_in(col, stored)
+        if f["deck"] is None or existing_roots(col, [f["deck"]])
+    ]
+    for key in OLD_FREEZE_KEYS:
+        state.pop(key, None)
+    state["frozen"] = bool(state["freezes"])
+    return state
 
 
 def save_state(col: Collection, state: dict, undoable: bool = False) -> None:
+    state = {k: v for k, v in state.items() if k != "frozen"}
     col.set_config(STATE_KEY, state, undoable=undoable)
+
+
+def _freezes_in(col: Collection, raw: dict) -> list[dict]:
+    """The freezes in a saved state, converting one saved by an older version
+    (a single freeze of several decks) into one freeze per deck."""
+    if "freezes" in raw:
+        return [dict(f) for f in raw["freezes"]]
+    if not raw.get("frozen"):
+        return []
+    decks = raw.get("frozen_decks")
+    if decks is None:  # older still: followed the Decks setting
+        decks = get_settings(col)["decks"]
+    return [
+        {
+            "deck": did,
+            "frozen_at": raw.get("frozen_at"),
+            "first_paused_day": raw.get("first_paused_day"),
+            "last_shift_day": raw.get("last_shift_day"),
+        }
+        for did in existing_roots(col, decks) or [None]
+    ]
 
 
 def get_settings(col: Collection) -> dict:
@@ -247,8 +289,9 @@ def forecast(col: Collection, deck_ids: list[int], days: int) -> dict:
 
     due:      cards in their normal decks
     ahead:    cards sitting in the Study Ahead deck, on the day they're really due
-    pullable: of `due`, the review cards a Study Ahead deck could take
-              (cards in other filtered decks can't be moved)
+    pullable: of `due`, the cards a Study Ahead deck could take: due
+              tomorrow to AHEAD_MAX_DAYS out, not in another filtered deck
+              (today's cards are just due, not ahead)
     """
     today = col.sched.today
     cutoff = col.sched.day_cutoff
@@ -275,7 +318,7 @@ def forecast(col: Collection, deck_ids: list[int], days: int) -> dict:
             in_ahead[idx] += 1
         else:
             due[idx] += 1
-            if not odid and queue in (2, 3):
+            if not odid and 1 <= idx <= AHEAD_MAX_DAYS:
                 pullable[idx] += 1
     return {"due": due, "ahead": in_ahead, "pullable": pullable}
 
@@ -510,85 +553,163 @@ def _unique_name(col: Collection, name: str, own_id: int | None = None) -> str:
 # ── Freeze ────────────────────────────────────────────────────────────────────
 
 
-def freeze(col: Collection, start_tomorrow: bool) -> dict:
-    """Start a freeze. Returns the previous state (for undo).
+def freeze_key(f: dict) -> str:
+    """Names one freeze for the page: its deck id, or "all"."""
+    return "all" if f["deck"] is None else str(f["deck"])
+
+
+def _freeze_scope(col: Collection, freezes: list[dict]) -> set[int] | None:
+    """Deck ids the freezes cover (with subdecks). None = all decks."""
+    ids: set[int] = set()
+    for f in freezes:
+        if f["deck"] is None:
+            return None
+        ids.update(col.decks.deck_and_child_ids(f["deck"]))
+    return ids
+
+
+def frozen_scope(col: Collection) -> set[int] | None:
+    """Every frozen deck id (with subdecks); None = all decks. Empty set when
+    nothing is frozen."""
+    return _freeze_scope(col, get_state(col)["freezes"])
+
+
+def frozen_decks(col: Collection) -> list[int]:
+    """The frozen decks, as a deck selection ([] = all decks)."""
+    out: list[int] = []
+    for f in get_state(col)["freezes"]:
+        if f["deck"] is None:
+            return []
+        if f["deck"] not in out:
+            out.append(f["deck"])
+    return out
+
+
+def unfrozen_roots(col: Collection, deck_ids: list[int]) -> list[int | None]:
+    """The decks in a selection that aren't frozen yet ([None] = all decks)."""
+    scope = frozen_scope(col)
+    if scope is None:
+        return []
+    roots = existing_roots(col, deck_ids)
+    if not roots:
+        return [None]
+    return [did for did in roots if did not in scope]
+
+
+def freeze(col: Collection, start_tomorrow: bool, deck_ids: list[int] | None = None) -> dict:
+    """Freeze the decks in `deck_ids` (default: the Decks setting) that aren't
+    frozen already. Returns the previous state (for undo).
 
     start_tomorrow=False: today's remaining cards wait for you.
     start_tomorrow=True: today counts as normal; tomorrow is the first day off.
     """
+    if deck_ids is None:
+        deck_ids = get_settings(col)["decks"]
     prev = get_state(col)
+    new = unfrozen_roots(col, deck_ids)
+    if not new:
+        return prev
     remove_study_ahead(col)
     today = col.sched.today
+    first = today + 1 if start_tomorrow else today
     state = get_state(col)
-    state.update(
-        frozen=True,
-        frozen_at=int(time.time()),
-        frozen_day=today,
-        first_paused_day=today + 1 if start_tomorrow else today,
-        last_shift_day=today + 1 if start_tomorrow else today,
-    )
+    # frozen_at ties history entries to this freeze, so keep it unique.
+    now = max([int(time.time())] + [(f["frozen_at"] or 0) + 1 for f in state["freezes"]])
+    state["freezes"] += [
+        {"deck": did, "frozen_at": now, "first_paused_day": first, "last_shift_day": first}
+        for did in new
+    ]
     save_state(col, state, undoable=True)
     return prev
 
 
-def unfreeze(col: Collection) -> dict:
-    """End the freeze. Returns the previous state (for undo)."""
+def unfreeze(col: Collection, keys: list[str] | None = None) -> dict:
+    """Unfreeze the decks named by `keys` (see freeze_key; None = all).
+    Returns the previous state (for undo)."""
     prev = get_state(col)
     state = dict(prev)
-    state.update(
-        frozen=False,
-        frozen_at=None,
-        frozen_day=None,
-        first_paused_day=None,
-        last_shift_day=None,
-    )
+    state["freezes"] = [
+        f for f in prev["freezes"] if keys is not None and freeze_key(f) not in keys
+    ]
     save_state(col, state, undoable=True)
     return prev
 
 
-def paused_days(col: Collection) -> int:
-    """Which day of the break today is (0 = the break hasn't started yet)."""
-    state = get_state(col)
-    first = state["first_paused_day"]
-    if not state["frozen"] or first is None:
-        return 0
-    return max(0, col.sched.today - first + 1)
+def thawed(prev: dict, now: dict) -> list[list]:
+    """[deck, frozen_at] of each freeze in `prev` that's gone from `now`."""
+    left = {freeze_key(f) for f in now["freezes"]}
+    return [[f["deck"], f["frozen_at"]] for f in prev["freezes"] if freeze_key(f) not in left]
+
+
+def deck_label(col: Collection, deck_ids: list[int]) -> tuple[str, str]:
+    """(short, full) names for a deck selection, for sentences:
+    ("All decks", "all your decks"), ("Cardio", "Cardio"),
+    ("Cardio and Renal", ...), ("3 decks", "Cardio, Renal and Pulm")."""
+    roots = existing_roots(col, deck_ids)
+    if not roots:
+        return "All decks", "all your decks"
+    names = [col.decks.name(did) for did in roots]
+    full = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+    return (full if len(names) <= 2 else f"{len(names)} decks"), full
+
+
+def paused_days(col: Collection, f: dict | None = None) -> int:
+    """Which day of the break today is for freeze `f` (default: the longest
+    running one). 0 = the break hasn't started yet."""
+    fs = [f] if f else get_state(col)["freezes"]
+    return max(
+        (max(0, col.sched.today - x["first_paused_day"] + 1)
+         for x in fs if x.get("first_paused_day") is not None),
+        default=0,
+    )
 
 
 def days_to_catch_up(col: Collection) -> int:
-    state = get_state(col)
-    if not state["frozen"] or state["last_shift_day"] is None:
-        return 0
-    return max(0, col.sched.today - state["last_shift_day"])
+    shifts = [f["last_shift_day"] for f in get_state(col)["freezes"]
+              if f.get("last_shift_day") is not None]
+    return max(0, col.sched.today - min(shifts)) if shifts else 0
 
 
-def catch_up(col: Collection, deck_ids: list[int]) -> tuple[int, list]:
-    """Push cards back by however many frozen days have passed.
+def catch_up(col: Collection) -> tuple[int, list]:
+    """Push each frozen deck's cards back by however many of its frozen days
+    have passed.
 
-    Returns (days shifted, changes). Each change is [card id, field, new value,
-    delta], where field 0 = due and 1 = original due (cards in filtered decks).
+    Returns (most days shifted, changes). Each change is [card id, field, new
+    value, delta], where field 0 = due and 1 = original due (cards in filtered
+    decks).
     """
     days = days_to_catch_up(col)
     if days <= 0:
         return 0, []
-    changes = shift_cards(col, deck_ids, days)
+    today = col.sched.today
     state = get_state(col)
-    state["last_shift_day"] = col.sched.today
+    behind = [(f["last_shift_day"], _freeze_scope(col, [f])) for f in state["freezes"]
+              if f.get("last_shift_day") is not None and f["last_shift_day"] < today]
+
+    def days_for(home: int) -> int:
+        # A card under two freezes (a deck and its parent) goes back from the
+        # earlier one's last shift, so it's never pushed twice for a day.
+        shifts = [ls for ls, scope in behind if scope is None or home in scope]
+        return today - min(shifts) if shifts else 0
+
+    changes = shift_cards(col, days_for)
+    for f in state["freezes"]:
+        if f.get("last_shift_day") is not None:
+            f["last_shift_day"] = max(f["last_shift_day"], today)
     save_state(col, state, undoable=True)
     return days, changes
 
 
-def shift_cards(col: Collection, deck_ids: list[int], days: int) -> list:
-    """Move every scheduled (non-new) card in scope `days` later."""
-    scope = scope_ids(col, deck_ids)
+def shift_cards(col: Collection, days_for: Callable[[int], int]) -> list:
+    """Move every scheduled (non-new) card `days_for(home deck id)` days later."""
     rows = col.db.all(
         "select id, did, odid, type, due, odue from cards where type != 0"
     )
     cards = []
     changes = []
     for cid, did, odid, ctype, due, odue in rows:
-        home = odid or did
-        if scope is not None and home not in scope:
+        days = days_for(odid or did)
+        if days <= 0:
             continue
         if odid:
             # In a filtered deck: move the date it returns home with.
@@ -638,7 +759,7 @@ class History:
 
     Entry: {"id", "time", "kind", "label", "data", "undone", "note"}
     kinds: "ahead" {deck_id, built_at}, "freeze" {prev, frozen_at},
-           "unfreeze" {prev}, "shift" {days, changes},
+           "unfreeze" {prev, thawed: [[deck, frozen_at], ...]}, "shift" {days, changes},
            "cleanup" {card_ids, name, built_at, total}
     "note" says how an entry was undone or ended ("Undone with Edit > Undo").
     """
@@ -715,21 +836,37 @@ def undo_entry(col: Collection, entry: dict) -> str:
         if skipped:
             msg += f" Left {skipped} alone because they were reviewed or changed since."
         return msg
-    if kind in ("freeze", "unfreeze"):
-        prev = dict(data["prev"])
-        # Freeze state goes back; the Study Ahead deck is left as it is now.
-        current = get_state(col)
-        for key in AHEAD_KEYS:
-            prev[key] = current[key]
-        if kind == "unfreeze" and prev.get("last_shift_day") is not None:
-            # Don't retroactively freeze days you may already have studied.
-            prev["last_shift_day"] = max(prev["last_shift_day"], col.sched.today)
-        save_state(col, prev, undoable=True)
-        return "Freeze cancelled." if kind == "freeze" else "Frozen again."
+    if kind == "freeze":
+        state = get_state(col)
+        fa = data.get("frozen_at")
+        if fa is None:  # older entries: put the freezes back as they were
+            state["freezes"] = _freezes_in(col, data["prev"])
+        else:
+            state["freezes"] = [f for f in state["freezes"] if f["frozen_at"] != fa]
+        save_state(col, state, undoable=True)
+        return "Freeze cancelled."
+    if kind == "unfreeze":
+        state = get_state(col)
+        have = {freeze_key(f) for f in state["freezes"]}
+        for f in _thawed_freezes(col, data):
+            if freeze_key(f) in have:
+                continue
+            if f.get("last_shift_day") is not None:
+                # Don't retroactively freeze days you may already have studied.
+                f["last_shift_day"] = max(f["last_shift_day"], col.sched.today)
+            state["freezes"].append(f)
+        save_state(col, state, undoable=True)
+        return "Frozen again."
     return "Nothing to undo."
 
 
-AHEAD_KEYS = ("ahead_deck_id", "ahead_built_at", "ahead_total", "ahead_day")
+def _thawed_freezes(col: Collection, data: dict) -> list[dict]:
+    """The freezes an unfreeze entry ended, as they were before it."""
+    before = _freezes_in(col, data["prev"])
+    if "thawed" not in data:  # older entries ended every freeze
+        return before
+    pairs = {(d, fa) for d, fa in data["thawed"]}
+    return [f for f in before if (f["deck"], f["frozen_at"]) in pairs]
 
 EDIT_UNDO_NOTE = "Undone with Edit > Undo"
 
@@ -749,12 +886,13 @@ def in_effect(col: Collection, entry: dict, state: dict) -> bool | None:
         fa = data.get("frozen_at")
         if fa is None:
             return None
-        return bool(state["frozen"]) and state["frozen_at"] == fa
+        return any(f["frozen_at"] == fa for f in state["freezes"])
     if kind == "unfreeze":
-        fa = data["prev"].get("frozen_at")
-        if fa is None:
+        gone = _thawed_freezes(col, data)
+        if not gone or any(f["frozen_at"] is None for f in gone):
             return None
-        return not (state["frozen"] and state["frozen_at"] == fa)
+        pairs = {(f["deck"], f["frozen_at"]) for f in gone}
+        return not any((f["deck"], f["frozen_at"]) in pairs for f in state["freezes"])
     if kind == "shift":
         sample = data["changes"][:50]
         if not sample:
@@ -817,7 +955,7 @@ def _ended_by_unfreeze(col, entry, later: list[dict], state: dict) -> bool:
     for other in later:
         if (
             other["kind"] == "unfreeze"
-            and other["data"]["prev"].get("frozen_at") == fa
+            and any(f["frozen_at"] == fa for f in _thawed_freezes(col, other["data"]))
             and in_effect(col, other, state)
         ):
             return True

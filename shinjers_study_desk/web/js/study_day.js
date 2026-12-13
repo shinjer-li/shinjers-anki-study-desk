@@ -3,7 +3,7 @@
   "use strict";
 
   const TAB = "study_day";
-  const ui = { histOpen: false, draft: null }; // page-only state, survives re-renders
+  const ui = { histOpen: false, draft: null, clearing: false }; // page-only state, survives re-renders
 
   const esc = (s) => desk.esc(s == null ? "" : String(s));
   const num = (n, d) => desk.num(n, d || 0);
@@ -69,9 +69,19 @@
     <p class="sd-foot">Your range is the middle 80% of your study days over the last ${num(d.range_days || 30)} days. H or L marks a value outside it.</p>`;
   }
 
+  // Average cards a day over the days shown from tomorrow on (today holds the
+  // overdue backlog), the Ahead deck included.
+  function forecastAvg(fc, n) {
+    const due = (fc.due || []).slice(1, n);
+    const ahead = (fc.ahead || []).slice(1, n);
+    const sum = due.reduce((t, v, i) => t + (v || 0) + (ahead[i] || 0), 0);
+    return due.length ? Math.round(sum / due.length) : 0;
+  }
+
   function forecastSection(d) {
     const fc = d.forecast || {};
     const show = fc.show || 14;
+    const avg = forecastAvg(fc, show);
     const seg = [7, 14, 30]
       .map((n) => `<button role="radio" aria-checked="${n === show}" data-fc="${n}">${n} d</button>`)
       .join("");
@@ -87,6 +97,7 @@
         <div class="seg" role="radiogroup" aria-label="Days shown">${seg}</div></div>
       <div class="sd-chart" id="sd-fc"></div>
       <div class="legend sd-legend">${legend}</div>
+      <p class="hint sd-under">Average <span class="num">${num(avg)}</span> ${avg === 1 ? "card" : "cards"} a day over the <span class="num">${num(show - 1)}</span> days after today (dashed line). Study ahead can take cards due in the next <span class="num">${num(d.ahead_max_days || 7)}</span> days.</p>
     </section>`;
   }
 
@@ -155,6 +166,7 @@
       stack: (fc.ahead || []).slice(0, n),
       labels: (fc.days || []).slice(0, n),
       range: fc.range || null,
+      avg: forecastAvg(fc, n) || null,
       todayIndex: 0,
       height: 168,
     });
@@ -209,20 +221,27 @@
   }
 
   function freezeBlock(d) {
-    const fz = d.frozen;
-    if (fz) {
-      const what = fz.day ? `Day <span class="num">${num(fz.day)}</span> of your break` : "Starts tomorrow";
+    const items = d.frozen || [];
+    const buttons = `<div class="btnrow wrap"><button class="btn" ${cmd("freeze", "now")}>${icon("snow")}Freeze today</button><button class="btn" ${cmd("freeze", "tomorrow")}>From tomorrow</button></div>`;
+    if (!items.length) {
       return `<section class="sd-block" aria-label="Freeze">
-        <h2>Freeze</h2>
-        <p class="sd-frozen">${what}</p>
-        <p class="meta">Frozen since ${esc(fz.since)}</p>
-        <div class="btnrow"><button class="btn primary" ${cmd("unfreeze")}>Unfreeze</button></div>
-      </section>`;
-    }
-    return `<section class="sd-block" aria-label="Freeze">
       <h2>Freeze</h2>
-      <p class="hint">Taking a break? While frozen, scheduled cards move back a day so nothing piles up.</p>
-      <div class="btnrow wrap"><button class="btn" ${cmd("freeze", "now")}>${icon("snow")}Freeze today</button><button class="btn" ${cmd("freeze", "tomorrow")}>From tomorrow</button></div>
+      <p class="hint">Taking a break? Freezes <b>${esc(d.freeze_decks)}</b>: scheduled cards move back a day so nothing piles up.</p>
+      ${buttons}
+    </section>`;
+    }
+    const rows = items.map((f) => {
+      const when = f.day ? `Day <span class="num">${num(f.day)}</span>` : "From tomorrow";
+      return `<li class="sd-frozen-decks">${icon("snow")}<span class="sd-fname">${esc(f.name)}<span class="sd-fwhen" title="Since ${esc(f.since)}">${when}</span></span>
+        <button class="btn xs" ${cmd("unfreeze", f.key)} aria-label="Unfreeze ${esc(f.name)}">Unfreeze</button></li>`;
+    }).join("");
+    const all = items.length > 1 ? `<button class="linkbtn muted sd-more" ${cmd("unfreeze")}>Unfreeze all</button>` : "";
+    const more = d.freeze_decks
+      ? `<p class="hint sd-more-freeze">Also freeze <b>${esc(d.freeze_decks)}</b>:</p>${buttons}` : "";
+    return `<section class="sd-block sd-freeze-on" aria-label="Freeze">
+      <h2>Frozen</h2>
+      <ul class="sd-frozen-list">${rows}</ul>${all}
+      ${more}
     </section>`;
   }
 
@@ -246,7 +265,12 @@
     const more = all.length > shown
       ? `<button class="linkbtn muted sd-more" data-sd="more" aria-expanded="${ui.histOpen}">${ui.histOpen ? "Show fewer" : `Show ${num(all.length - shown)} more`}</button>`
       : "";
-    return `<section class="sd-block" aria-label="History"><h2>History</h2><ol class="sd-hist">${items}</ol>${more}</section>`;
+    const clear = ui.clearing
+      ? `<span class="sd-confirm">Clear all history?
+          <button class="btn xs primary" data-sd="clear-yes">Clear</button>
+          <button class="btn xs" data-sd="clear-no">Cancel</button></span>`
+      : `<button class="linkbtn muted" data-sd="clear">Clear</button>`;
+    return `<section class="sd-block" aria-label="History"><div class="sd-hhead"><h2>History</h2>${clear}</div><ol class="sd-hist">${items}</ol>${more}</section>`;
   }
 
   function decksLine(d) {
@@ -277,9 +301,11 @@
         const d = desk.state[TAB];
         if (!d || !d.forecast || d.forecast.show === n) return;
         d.forecast.show = n;
-        fcBtn.parentElement.querySelectorAll("[data-fc]").forEach((b) =>
-          b.setAttribute("aria-checked", String(b === fcBtn)));
+        // Redrawn whole so the average under the chart follows the span.
+        fcBtn.closest(".sd-sec").outerHTML = forecastSection(d);
         drawForecast(el, d);
+        const again = el.querySelector(`[data-fc="${n}"]`);
+        if (again) again.focus();
         desk.send(TAB, "forecast", String(n));
         return;
       }
@@ -304,6 +330,17 @@
         if (!f) return;
         ui.draft = null;
         desk.send(TAB, "create", f);
+      } else if (act.dataset.sd.startsWith("clear")) {
+        const yes = act.dataset.sd === "clear-yes";
+        ui.clearing = act.dataset.sd === "clear";
+        if (yes) desk.send(TAB, "clear", "");
+        const d = desk.state[TAB];
+        const sec = act.closest(".sd-block");
+        if (d && sec) {
+          sec.outerHTML = historyBlock(d);
+          const btn = el.querySelector(ui.clearing ? '[data-sd="clear-no"]' : '[data-sd="clear"]');
+          if (btn) btn.focus();
+        }
       } else if (act.dataset.sd === "more") {
         ui.histOpen = !ui.histOpen;
         const d = desk.state[TAB];

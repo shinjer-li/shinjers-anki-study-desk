@@ -31,6 +31,7 @@ def on_operation(changes, handler) -> None:
         return
     actions.sync_history()
     window.refresh()
+    banner.refresh_if_stale()
     # Finishing the last card of the Study Ahead deck removes it.
     if mw.state in ("deckBrowser", "overview"):
         actions.maintain()
@@ -56,7 +57,7 @@ def on_js_message(handled, message, context):
     cmd = message[len(banner.CMD):]
     refresh = mw.deckBrowser.refresh
     if cmd == "unfreeze":
-        actions.unfreeze(mw, refresh)
+        actions.unfreeze(mw, done=refresh)
     elif cmd == "ahead":
         from . import core
 

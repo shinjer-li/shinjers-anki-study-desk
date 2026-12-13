@@ -85,7 +85,7 @@
       const v = vals[i] || 0;
       const h = Math.min(hi[i] || 0, v);
       const s = stack[i] || 0;
-      const title = `<title>${labels[i] ? esc(labels[i].wd + " " + labels[i].date) + ": " : ""}${fmt(v)}${s ? " + " + fmt(s) : ""}</title>`;
+      const title = `<title>${labels[i] ? esc(labels[i].wd + " " + labels[i].date) + ": " : ""}${fmt(v)}${s ? " + " + fmt(s) : ""}${h ? ` (${fmt(h)} can be studied ahead)` : ""}</title>`;
       parts.push(`<g>${title}`);
       if (v > h) parts.push(`<rect class="c-val" x="${x}" width="${r(bw)}" y="${r(y(v))}" height="${r(y(h) - y(v))}"/>`);
       if (h) parts.push(`<rect class="c-hi" x="${x}" width="${r(bw)}" y="${r(y(h))}" height="${r(y(0) - y(h))}"/>`);

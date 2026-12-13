@@ -76,7 +76,21 @@
 #tab-study_day .sd-progtext b { color: var(--ink); font-weight: 650; }
 #tab-study_day .sd-warn { margin-top: 10px; font-size: 12px; color: var(--flag-h); line-height: 1.45; }
 
-#tab-study_day .sd-frozen { font-size: 13.5px; font-weight: 600; margin-bottom: 2px; }
+#tab-study_day .sd-head.sd-frozen h1 { color: var(--frozen); }
+#tab-study_day .sd-freeze-on h2 { color: var(--frozen); }
+#tab-study_day .sd-frozen-decks { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px;
+  padding: 8px 10px; border-radius: 6px; background: var(--frozen-bg); color: var(--frozen);
+  font-size: 13.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+#tab-study_day .sd-frozen-decks svg { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+#tab-study_day .sd-frozen-list { list-style: none; margin: 4px 0 0; padding: 0; }
+#tab-study_day .sd-frozen-list .sd-frozen-decks { align-items: center; }
+#tab-study_day .sd-fname { flex: 1; min-width: 0; }
+#tab-study_day .sd-fwhen { display: block; font-size: 11.5px; font-weight: 500; opacity: .8; }
+#tab-study_day .sd-frozen-decks .btn { flex: none; }
+#tab-study_day .sd-more-freeze { margin-top: 14px; }
+#tab-study_day .sd-hhead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+#tab-study_day .sd-hhead .linkbtn { font-size: 12px; }
+#tab-study_day .sd-confirm { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); }
 
 #tab-study_day .sd-hist { list-style: none; margin: 4px 0 0; padding: 0; }
 #tab-study_day .sd-hist li { padding: 9px 0; }

@@ -217,31 +217,47 @@ def maintain(done=None) -> None:
 
 
 def freeze(parent, start_tomorrow: bool, done=None) -> None:
+    deck_ids = core.get_settings(mw.col)["decks"]
+    new = core.unfrozen_roots(mw.col, deck_ids)
+    if not new:
+        tooltip("Those decks are already frozen.", parent=parent)
+        return
+    name = core.deck_label(mw.col, [d for d in new if d is not None])[1]
     if core.ahead_deck_id(mw.col):
         _end_ahead("Removed when you froze reviews")
 
     def finished(prev):
         when = "starting tomorrow" if start_tomorrow else "starting now"
-        history().add(
-            "freeze",
-            f"Froze reviews ({when})",
-            {"prev": prev, "frozen_at": core.get_state(mw.col)["frozen_at"]},
-        )
-        tooltip("Reviews frozen. Nothing will pile up.", parent=parent)
+        fa = max(f["frozen_at"] for f in core.get_state(mw.col)["freezes"])
+        history().add("freeze", f"Froze {name} ({when})", {"prev": prev, "frozen_at": fa})
+        tooltip(f"Froze <b>{html.escape(name)}</b>.", parent=parent)
         if done:
             done()
 
-    _run(parent, "Freeze Reviews", lambda col: core.freeze(col, start_tomorrow), finished)
+    _run(parent, "Freeze Reviews",
+         lambda col: core.freeze(col, start_tomorrow, deck_ids), finished)
 
 
-def unfreeze(parent, done=None) -> None:
+def unfreeze(parent, keys: list[str] | None = None, done=None) -> None:
+    """Unfreeze the decks named by `keys` (see core.freeze_key; None = all)."""
+
     def finished(prev):
-        history().add("unfreeze", "Unfroze reviews", {"prev": prev})
-        tooltip("Unfrozen. Welcome back!", parent=parent)
+        gone = core.thawed(prev, core.get_state(mw.col))
+        if gone:
+            _note_unfreeze(parent, prev, gone)
         if done:
             done()
 
-    _run(parent, "Unfreeze Reviews", core.unfreeze, finished)
+    _run(parent, "Unfreeze Reviews", lambda col: core.unfreeze(col, keys), finished)
+
+
+def _note_unfreeze(parent, prev: dict, gone: list) -> None:
+    if any(d is None for d, _ in gone):
+        name = "all your decks"
+    else:
+        name = core.deck_label(mw.col, [d for d, _ in gone])[1]
+    history().add("unfreeze", f"Unfroze {name}", {"prev": prev, "thawed": gone})
+    tooltip(f"Unfroze <b>{html.escape(name)}</b>.", parent=parent)
 
 
 def catch_up_if_needed(done=None) -> None:
@@ -249,7 +265,7 @@ def catch_up_if_needed(done=None) -> None:
     if "catch_up" in _busy or not mw.col or core.days_to_catch_up(mw.col) <= 0:
         return
     _busy.add("catch_up")
-    deck_ids = core.get_settings(mw.col)["decks"]
+    name = core.deck_label(mw.col, core.frozen_decks(mw.col))[1]
 
     def finished(value):
         _busy.discard("catch_up")
@@ -257,15 +273,21 @@ def catch_up_if_needed(done=None) -> None:
         if days:
             history().add(
                 "shift",
-                f"Frozen day(s): pushed {len(changes)} cards back {days} day(s)",
+                f"Frozen day(s): pushed {len(changes)} cards in {name} back {days} day(s)",
                 {"days": days, "changes": changes},
             )
-            tooltip(f"Frozen: pushed your cards back {days} day(s).")
+            tooltip(f"Frozen: pushed cards in {html.escape(name)} back {days} day(s).")
         if done:
             done()
 
-    _run(None, "Frozen Day", lambda col: core.catch_up(col, deck_ids), finished,
-         lambda: _busy.discard("catch_up"))
+    _run(None, "Frozen Day", core.catch_up, finished, lambda: _busy.discard("catch_up"))
+
+
+def clear_history() -> None:
+    """Forget every entry. Nothing in the collection changes."""
+    hist = history()
+    hist.entries = []
+    hist.save()
 
 
 def undo_last(parent, done=None) -> None:

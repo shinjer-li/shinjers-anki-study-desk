@@ -12,13 +12,14 @@ from aqt import mw
 
 from .. import prefs, window
 from ..tab import Tab
-from . import remap
+from . import card_editor, remap
 from .resolver import DELETE, POLICIES, SPARE, SWAP
 
 SCOPES = [
     ("review", "Review", "While studying cards."),
     ("overview", "Deck overview", "The screen with a deck's Study Now button."),
     ("global", "Everywhere", "Work on every screen, unless a screen uses the same key."),
+    ("editor", "Making cards", "In the Add, Edit and Browse windows. Ctrl+Z undoes cloze changes."),
 ]
 
 POLICY_LABELS = {SWAP: "Swap keys", SPARE: "Give it a spare key", DELETE: "Unbind it"}
@@ -48,8 +49,22 @@ LABELS = {
     "reveal_next": "Reveal next cloze", "reveal_all": "Reveal all clozes",
     "hint_next": "Open next hint", "hint_all": "Open all hints",
     "copy_image": "Copy image", "copy_text": "Copy card text",
+    "cloze_new": "New cloze", "cloze_same": "Same cloze number",
+    "cloze_remove": "Remove cloze", "cloze_remove_all": "Remove all clozes in the field",
+    "one_by_one": "One by one on/off", "duplicate": "Duplicate note",
+    "browse_unsuspended": "Not-suspended cards in this deck",
     **{f"flag_{i}": f"Flag {c}" for i, c in enumerate(
         ["red", "orange", "green", "blue", "pink", "turquoise", "purple"], 1)},
+}
+
+# What the "Making cards" actions do, shown under their names.
+EDITOR_NOTES = {
+    "cloze_new": "Wraps the selection in the next cloze number (c1, c2, …).",
+    "cloze_same": "Uses the highest cloze number already on the note.",
+    "cloze_remove": "The cloze at the cursor, or every cloze in the selection.",
+    "one_by_one": "Fills or empties the AnKing One by one field. Press again to undo.",
+    "duplicate": "Edit or Browse: opens Add with a copy. Add: adds it and keeps the text.",
+    "browse_unsuspended": "Uses the selected card's deck.",
 }
 
 # Rows are grouped so the long lists are easy to scan. Anything not listed
@@ -67,6 +82,11 @@ GROUPS = {
         ("Other", []),
     ],
     "overview": [("Deck", [])],
+    "editor": [
+        ("Cloze", ["cloze_new", "cloze_same", "cloze_remove", "cloze_remove_all"]),
+        ("Note", ["one_by_one", "duplicate"]),
+        ("Browse", ["browse_unsuspended"]),
+    ],
     "global": [
         ("Screens", ["decks", "study", "add", "browse", "stats", "sync"]),
         ("Menus", []),
@@ -106,6 +126,7 @@ class KeyboardTab(Tab):
         aw = remap.app_wide
         result = {n: aw.result.get(n, keys) for n, keys in aw.original.items()}
         out["global"] = (aw.original, result, aw.notes, aw.errors)
+        out["editor"] = _editor_state()
         return out
 
     def data(self, desk) -> dict:
@@ -219,6 +240,20 @@ class KeyboardTab(Tab):
             return
         prefs.save_keyboard(cfg)
         changed()
+
+
+def _editor_state() -> tuple:
+    """(defaults, result, notes, errors) for the "Making cards" actions."""
+    defaults = {name: [remap.norm(k) for k in keys] for name, keys, _ in card_editor.ACTIONS}
+    wanted, errors = remap.read_section("editor")
+    errors += [f"'{n}' isn't a Making cards action" for n in wanted if n not in defaults]
+    result = card_editor._editor_keys()
+    notes = dict(EDITOR_NOTES)
+    for name, keys in result.items():
+        taken = [k for k in keys if k in card_editor.BROWSER_KEYS and name != "browse_unsuspended"]
+        if taken:
+            notes[name] = f"The Browse window's own {taken[0]} wins there."
+    return defaults, result, notes, errors
 
 
 def _group(scope: str, rows: list[dict]) -> list[dict]:

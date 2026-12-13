@@ -13,7 +13,7 @@ from aqt.qt import QAction, QKeySequence, QShortcut
 from aqt.utils import tooltip
 
 from .. import prefs
-from . import card_tools, smart_undo
+from . import card_editor, card_tools, smart_undo
 from .resolver import POLICIES, SWAP, parse_keys, resolve, translate_names
 
 # Each entry: (action name, Anki's internal handler name, default keys).
@@ -367,6 +367,7 @@ def apply_config():
     """The keyboard config changed: rebind everything now."""
     app_wide.recompute()
     refresh_current_screen()
+    card_editor.apply()
 
 
 def preview_reports():
@@ -394,3 +395,4 @@ def setup():
     gui_hooks.state_did_change.append(on_state_did_change)
     gui_hooks.profile_did_open.append(on_profile_open)
     card_tools.setup()
+    card_editor.setup()

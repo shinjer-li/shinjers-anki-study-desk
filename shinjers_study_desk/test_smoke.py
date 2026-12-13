@@ -99,13 +99,31 @@ for tab in shinjers_study_desk.TABS:
     print(f"{tab.id}: settings ok ({len(sections)} section(s))")
 
 kb = next(t for t in shinjers_study_desk.TABS if t.id == "keyboard").data(None)
-assert [s["id"] for s in kb["scopes"]] == ["review", "overview", "global"], kb
+assert [s["id"] for s in kb["scopes"]] == ["review", "overview", "global", "editor"], kb
 review = next(s for s in kb["scopes"] if s["id"] == "review")
 anking = next(g for g in review["groups"] if g["title"] == "AnKing & copy")
 assert [r["name"] for r in anking["rows"]] == [
     "reveal_next", "reveal_all", "hint_next", "hint_all", "copy_text", "copy_image"], anking
 assert next(r for r in anking["rows"] if r["name"] == "reveal_next")["keys"] == ["c"], anking
+editor = next(s for s in kb["scopes"] if s["id"] == "editor")
+rows = {r["name"]: r for g in editor["groups"] for r in g["rows"]}
+assert [g["title"] for g in editor["groups"]] == ["Cloze", "Note", "Browse"], editor
+assert rows["cloze_new"]["keys"] == ["Ctrl+Shift+C"] and not rows["cloze_new"]["changed"], rows
+assert rows["cloze_remove_all"]["keys"] == [] and not editor["errors"], editor
 print("keyboard: data ok")
+
+# Moving New cloze off Ctrl+Shift+C: Anki's key is then swallowed by the page.
+ce = shinjers_study_desk.keyboard.card_editor
+CONFIG.setdefault("keyboard", {})["editor"] = {"cloze_new": "Ctrl+Shift+Y", "duplicate": "Ctrl+Shift+N"}
+sent = []
+ce._send_keys(types.SimpleNamespace(web=types.SimpleNamespace(eval=sent.append)))
+assert '"Ctrl+Shift+Y": "cloze_new"' in sent[0] and '["Ctrl+Shift+C"]' in sent[0], sent
+st = shinjers_study_desk.keyboard.tab._editor_state()
+assert "Browse window's own Ctrl+Shift+N" in st[2]["duplicate"], st[2]
+CONFIG["keyboard"]["editor"] = {}
+cloze = col.new_note(col.models.by_name("Cloze"))
+assert ce.one_by_one_field(cloze) is None
+print("making cards: ok")
 
 # Taking a key from an action only takes that key; its other keys stay.
 kbtab = next(t for t in shinjers_study_desk.TABS if t.id == "keyboard")
@@ -138,5 +156,40 @@ assert "sdk-logo" in bar and ">Today<" in bar and ">Done<" in bar and "Tomorrow"
 assert "<b>1</b> new" in bar and "~" not in bar, bar
 assert "Next 7 days" not in bar and "sdk-flag" not in bar, bar
 print("status bar: render ok")
+
+# Freezing one deck: the bar, the tab and the deck list all name just that deck.
+sd = shinjers_study_desk.study_day
+cardio = col.decks.id("Cardio")
+settings = sd.core.get_settings(col)
+settings["decks"] = [cardio]
+sd.core.save_settings(col, settings)
+sd.core.freeze(col, start_tomorrow=False)
+bar = sd.banner.banner_html()
+assert "sdk sd-tokens frozen" in bar and "Cardio frozen, day 1" in bar and "Tomorrow" not in bar, bar
+rows = sd.banner.frozen_rows_css()
+assert f'tr.deck[id="{cardio}"]' in rows and f'id="{col.decks.id("Default")}"' not in rows, rows
+day = next(t for t in shinjers_study_desk.TABS if t.id == "study_day").data(None)
+assert day["head"]["title"] == "Cardio is frozen", day["head"]
+assert [f["name"] for f in day["frozen"]] == ["Cardio"] and day["freeze_decks"] is None, day
+assert "Other decks carry on" in day["head"]["lede"], day["head"]
+
+# The Decks setting can change while frozen; Freeze then adds the new deck.
+renal = col.decks.id("Renal")
+settings["decks"] = [renal]
+sd.core.save_settings(col, settings)
+day = next(t for t in shinjers_study_desk.TABS if t.id == "study_day").data(None)
+assert day["freeze_decks"] == "Renal", day["freeze_decks"]
+assert day["head"]["state"] != "frozen", day["head"]
+bar = sd.banner.banner_html()
+assert "frozen" not in bar.split("</style>")[-1] and "Tomorrow" in bar, bar
+sd.core.freeze(col, start_tomorrow=True)
+day = next(t for t in shinjers_study_desk.TABS if t.id == "study_day").data(None)
+assert [(f["name"], f["day"]) for f in day["frozen"]] == [("Cardio", 1), ("Renal", 0)], day["frozen"]
+assert day["head"]["actions"][0]["label"] == "Unfreeze all", day["head"]
+rows = sd.banner.frozen_rows_css()
+assert f'id="{renal}"' in rows and f'id="{cardio}"' in rows, rows
+sd.core.unfreeze(col)
+assert sd.banner.frozen_rows_css() == ""
+print("status bar: frozen deck ok")
 col.close()
 print("ALL OK")

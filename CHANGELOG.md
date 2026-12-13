@@ -1,5 +1,22 @@
 # What's new
 
+## 1.2.0 (December 2026)
+
+- **Freeze per deck**: Freeze now freezes the decks picked in the Decks setting, and other
+  decks carry on as normal. Pick another deck and press Freeze to add it; unfreeze decks one
+  at a time or all at once. Frozen decks show blue with a ❄ on the Decks screen.
+- **Making cards keys** for the Add, Edit and Browse windows (Keyboard tab › Making cards):
+  new cloze, same cloze number, remove the cloze at the cursor or every cloze in the field
+  (Ctrl+Z undoes these), turn AnKing's One by one on or off, duplicate a note, and show the
+  deck's cards that aren't suspended.
+- **Forecast**: a dashed line for the average cards a day from tomorrow on, written out under
+  the chart. Hovering a bar shows how many of its cards can be studied ahead.
+- The History list can be cleared (Clear). Your cards don't change.
+- Fixed the status bar on the Decks screen saying "frozen" after you switched the Decks
+  setting to a deck that isn't frozen. It now shows that deck's numbers.
+- Fixed the forecast's "Can be studied ahead" shading: today's cards and days more than 7
+  out aren't marked any more, and learning cards that Study ahead would pull are.
+
 ## 1.1.0 (October 2026)
 
 - **Review keys for AnKing cards**: `c` reveals the next cloze and `v` reveals them all (the

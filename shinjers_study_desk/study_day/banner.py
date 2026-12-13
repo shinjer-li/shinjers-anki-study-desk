@@ -64,8 +64,41 @@ CSS = """
   font:inherit;box-shadow:var(--shadow,none)}
 .sdk-pill:hover{border-color:var(--rule-2,#c8d0cf)}
 .sdk-pill .sdk-logo{border-radius:50%}
+.sdk.frozen .sdk-strip{border-color:var(--frozen);box-shadow:inset 3px 0 0 var(--frozen),var(--shadow,none)}
+.sdk.frozen .sdk-head{color:var(--frozen);display:flex;align-items:center;gap:6px}
+.sdk.frozen .sdk-pill{border-color:var(--frozen);color:var(--frozen)}
+.sdk-snow{flex:none}
 </style>
 """
+
+
+SNOW = (
+    '<svg class="sdk-snow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    '<path d="M12 2v20M4.2 6.5l15.6 11M4.2 17.5l15.6-11"/>'
+    '<path d="m9.5 3.5 2.5 2 2.5-2M9.5 20.5l2.5-2 2.5 2"/></svg>'
+)
+
+
+def frozen_rows_css() -> str:
+    """Frozen decks in Anki's deck list: blue name with a snowflake. Shown
+    whatever the status bar setting is."""
+    ids = core.frozen_scope(mw.col)
+    if ids is not None and not ids:
+        return ""
+    link = "td.decktd>a.deck:not(.filtered)"
+    if ids is None:
+        sel = [f"tr.deck>{link}"]
+    else:
+        sel = [f'tr.deck[id="{did}"]>{link}' for did in sorted(ids)]
+    names = ",".join(sel)
+    after = ",".join(f"{x}::after" for x in sel)
+    night = ",".join(f"html.night-mode {x}" for x in sel)
+    return (
+        f"<style>{names}{{color:#1f6fd6}}"
+        f"{night}{{color:#6aa8ff}}"
+        f'{after}{{content:"\\2744";margin-left:6px;font-size:.85em}}</style>'
+    )
 
 
 def _link(cmd: str, text: str, cls: str = "") -> str:
@@ -87,20 +120,22 @@ def banner_html() -> str:
     snap = status.snapshot(col)
     head = status.headline(col, snap)
     head_html = f'<link rel="stylesheet" href="{css_url}">{CSS}'
+    frozen = head["state"] == "frozen"
+    cls = "sdk sd-tokens" + (" frozen" if frozen else "")
 
     if mode == "compact":
         return (
-            f'{head_html}<div class="sdk sd-tokens compact" {scope}>'
+            f'{head_html}<div class="{cls} compact" {scope}>'
             f"<button class=\"sdk-pill\" title=\"Show the Shinjer's Study Desk status bar\" "
             f"onclick=\"return pycmd('{CMD}show')\">{_logo(22)}"
-            f"<span>{html.escape(head['short'])}</span></button></div>"
+            f"{SNOW if frozen else ''}<span>{html.escape(head['short'])}</span></button></div>"
         )
 
     body = _summary(snap, head)
     links = [_link(a["cmd"], a["label"]) for a in head["actions"]]
     links += [_link("open", "Open", "sdk-open"), _link("hide", "Hide", "sdk-quiet")]
     return (
-        f'{head_html}<div class="sdk sd-tokens" {scope} role="status">'
+        f'{head_html}<div class="{cls}" {scope} role="status">'
         f'<div class="sdk-strip">'
         f"<button class=\"sdk-cap\" title=\"Open Shinjer's Study Desk\" onclick=\"return pycmd('{CMD}open')\">"
         f"{_logo(32)}</button>"
@@ -132,7 +167,7 @@ def _summary(snap: dict, head: dict) -> str:
     done, done_min = pace["reviews"][-1], round(pace["minutes"][-1])
     rows.append(("Done", f"<b>{done:,}</b> {'card' if done == 1 else 'cards'}",
                  status.minutes_text(done_min) if done else "", ""))
-    if not snap["state"]["frozen"]:
+    if not snap["frozen"]:
         reviews = fc["due"][1]
         new_t = core.new_per_day(mw.col, snap["settings"]["decks"])
         mins = status.study_minutes(pace, reviews, new_t)
@@ -150,7 +185,8 @@ def _summary(snap: dict, head: dict) -> str:
         f'<span class="k {c}">{k}</span><span class="v {c}">{v}</span><span class="t {c}">{t}</span>'
         for k, v, t, c in rows
     )
-    head_html = f'<div class="sdk-head">{e(top)}</div>' if top else ""
+    snow = SNOW if head["state"] == "frozen" else ""
+    head_html = f'<div class="sdk-head">{snow}<span>{e(top)}</span></div>' if top else ""
     return f'{head_html}<div class="sdk-g">{grid}</div>'
 
 
@@ -160,12 +196,25 @@ def _night() -> bool:
     return theme_manager.night_mode
 
 
+# The Study Day state the Decks screen was last drawn with.
+_drawn_state = None
+
+
 def on_deck_browser_render(deck_browser, content) -> None:
+    global _drawn_state
     try:
-        content.tree = banner_html() + content.tree
+        _drawn_state = core.get_state(mw.col)
+        content.tree = banner_html() + frozen_rows_css() + content.tree
     except Exception:
         # The status bar is a convenience; never break the Decks screen.
         pass
+
+
+def refresh_if_stale() -> None:
+    """Redraw the Decks screen if a freeze or the Ahead deck changed since it
+    was drawn. Anki doesn't redraw it for a change to add-on settings alone."""
+    if mw.col and mw.state == "deckBrowser" and core.get_state(mw.col) != _drawn_state:
+        mw.deckBrowser.refresh()
 
 
 def set_mode(mode: str) -> None:

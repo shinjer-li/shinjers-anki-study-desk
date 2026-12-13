@@ -114,10 +114,16 @@ class StudyDayTab(Tab):
         decks = settings["decks"]
         pace = snap["pace"]
 
-        frozen = None
-        if state["frozen"]:
-            since = state["frozen_at"]
-            frozen = {"day": core.paused_days(col), "since": fmt_time(since) if since else "earlier"}
+        frozen = [
+            {
+                "key": core.freeze_key(f),
+                "name": "All decks" if f["deck"] is None else col.decks.name(f["deck"]),
+                "day": core.paused_days(col, f),
+                "since": fmt_time(f["frozen_at"]) if f["frozen_at"] else "earlier",
+            }
+            for f in state["freezes"]
+        ]
+        can_freeze = core.unfrozen_roots(col, decks)
         ahead = snap["ahead"]
         if ahead:
             built = ahead["built_at"]
@@ -134,7 +140,11 @@ class StudyDayTab(Tab):
             "range_days": status.PAST_DAYS,
             "ahead": ahead,
             "ahead_name": core.ahead_name(col, decks),
+            "ahead_max_days": core.AHEAD_MAX_DAYS,
             "frozen": frozen,
+            # What Freeze would cover (the picked decks not frozen yet), for its hint.
+            "freeze_decks": core.deck_label(col, [d for d in can_freeze if d is not None])[1]
+            if can_freeze else None,
             "forecast": {
                 "due": snap["forecast"]["due"],
                 "ahead": snap["forecast"]["ahead"],
@@ -155,7 +165,7 @@ class StudyDayTab(Tab):
             "form": {"days": settings["days_ahead"], "extra": settings["extra_new"]},
             # Cards Study ahead would pull for 1..7 days, so the headline button
             # can follow the days picked in the form.
-            "ahead_counts": [] if ahead else core.ahead_counts(col, decks, 7),
+            "ahead_counts": [] if ahead else core.ahead_counts(col, decks, core.AHEAD_MAX_DAYS),
             "history": history(),
         }
 
@@ -163,7 +173,7 @@ class StudyDayTab(Tab):
         settings = core.get_settings(mw.col)
         done = desk.refresh
         if cmd == "create" and isinstance(arg, dict):
-            days = max(1, min(7, int(arg.get("days", 1))))
+            days = max(1, min(core.AHEAD_MAX_DAYS, int(arg.get("days", 1))))
             extra = max(0, min(500, int(arg.get("extra", 0))))
             settings.update(days_ahead=days, extra_new=extra)
             core.save_settings(mw.col, settings)
@@ -178,9 +188,13 @@ class StudyDayTab(Tab):
         elif cmd == "freeze":
             actions.freeze(desk, arg == "tomorrow", done)
         elif cmd == "unfreeze":
-            actions.unfreeze(desk, done)
+            # arg: one frozen deck's key, or empty for all of them.
+            actions.unfreeze(desk, [arg] if arg else None, done)
         elif cmd == "undo":
             actions.undo_last(desk, done)
+        elif cmd == "clear":
+            actions.clear_history()
+            done()
         elif cmd == "decks":
             self.set_setting(desk, "decks", None)
         elif cmd == "forecast" and arg in ("7", "14", "30"):

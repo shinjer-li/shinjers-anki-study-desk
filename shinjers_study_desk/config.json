@@ -11,6 +11,7 @@
         "review": {},
         "overview": {},
         "global": {},
+        "editor": {},
         "on_conflict": "swap",
         "smart_undo": true,
         "spare_keys": [

@@ -1,5 +1,5 @@
 """
-The headline for the day ("12 cards left today", "Frozen", ...), shared by the
+The headline for the day ("12 cards left today", "Cardio is frozen", ...), shared by the
 Study Day tab and the Decks-screen status bar so they always agree.
 """
 
@@ -17,9 +17,13 @@ def snapshot(col) -> dict:
     """Everything the headline and the tab are worked out from, read once."""
     settings = core.get_settings(col)
     decks = settings["decks"]
+    state = core.get_state(col)
     return {
         "settings": settings,
-        "state": core.get_state(col),
+        "state": state,
+        # The picked decks are all frozen. Other frozen decks don't change the
+        # headline or the numbers; they're listed under Freeze.
+        "frozen": state["frozen"] and not core.unfrozen_roots(col, decks),
         "forecast": core.forecast(col, decks, FORECAST_DAYS),
         "pace": core.pace(col, decks, PAST_DAYS),
         "ahead": core.ahead_info(col),
@@ -62,24 +66,31 @@ def headline(col, snap: dict) -> dict:
     due = snap["forecast"]["due"][0]
     secs = snap["pace"]["secs_per_review"]
 
-    if state["frozen"]:
+    if snap["frozen"]:
         day = core.paused_days(col)
+        decks = core.frozen_decks(col)
+        short, full = core.deck_label(col, decks)
+        verb = "is" if len(decks) == 1 else "are"
+        others = " Other decks carry on as normal." if decks else ""
+        unfreeze = [{"cmd": "unfreeze", "label": "Unfreeze all" if len(state["freezes"]) > 1 else "Unfreeze"}]
         if day == 0:
             return {
                 "state": "frozen",
-                "title": "Frozen from tomorrow",
-                "lede": "Today counts as normal. From tomorrow, every scheduled card "
-                "moves back a day while you're away, so nothing piles up.",
-                "short": "Frozen from tomorrow",
-                "actions": [{"cmd": "unfreeze", "label": "Unfreeze"}],
+                "title": f"{short} frozen from tomorrow",
+                "lede": f"Today counts as normal. From tomorrow, scheduled cards in {full} "
+                f"move back a day while you're away, so nothing piles up.{others}",
+                "short": f"{short} frozen from tomorrow",
+                "actions": unfreeze,
             }
+        # Decks frozen on different days have no one day of the break to show.
+        same_day = len({f["first_paused_day"] for f in state["freezes"]}) == 1
         return {
             "state": "frozen",
-            "title": "Frozen",
-            "lede": f"Day {day} of your break. Every scheduled card moves back a day, "
-            "so nothing piles up.",
-            "short": f"Frozen, day {day}",
-            "actions": [{"cmd": "unfreeze", "label": "Unfreeze"}],
+            "title": f"{short} {verb} frozen",
+            "lede": (f"Day {day} of your break. " if same_day else "")
+            + f"Scheduled cards in {full} move back a day, so nothing piles up.{others}",
+            "short": f"{short} frozen, day {day}" if same_day else f"{short} frozen",
+            "actions": unfreeze,
         }
     if info and info["due_now"]:
         n = info["due_now"]

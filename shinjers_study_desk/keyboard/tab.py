@@ -18,8 +18,8 @@ from .resolver import DELETE, POLICIES, SPARE, SWAP
 SCOPES = [
     ("review", "Review", "While studying cards."),
     ("overview", "Deck overview", "The screen with a deck's Study Now button."),
-    ("global", "Everywhere", "Work on every screen, unless a screen uses the same key."),
     ("editor", "Making cards", "In the Add, Edit and Browse windows. Ctrl+Z undoes cloze changes."),
+    ("global", "Everywhere", "Work on every screen, unless a screen uses the same key."),
 ]
 
 POLICY_LABELS = {SWAP: "Swap keys", SPARE: "Give it a spare key", DELETE: "Unbind it"}

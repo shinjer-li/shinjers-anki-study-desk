@@ -18,6 +18,7 @@ from aqt.utils import openLink, showWarning, tooltip
 from .. import window
 from ..common.deck_picker import choose_decks
 from ..study_day import ranges
+from ..study_day.tab import today_label
 from ..tab import Tab
 from . import analysis as a
 
@@ -31,7 +32,7 @@ DEFAULT_DEPTH = {"firstaid": 3, "systems": 2, "deck": 2, "custom": 1}
 class TroubleTab(Tab):
     id = "trouble"
     title = "Trouble Spots"
-    icon = "target"
+    icon = "flame"
 
     def __init__(self):
         self.result: a.Result | None = None
@@ -111,7 +112,7 @@ class TroubleTab(Tab):
         }
 
     def _payload(self, loading: bool = False) -> dict:
-        out = {"controls": self._controls(), "loading": loading, "error": self.error}
+        out = {"controls": self._controls(), "loading": loading, "error": self.error, "today": today_label()}
         r = self.result
         if r is None:
             return out

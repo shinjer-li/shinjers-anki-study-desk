@@ -1,5 +1,24 @@
 # What's new
 
+## 1.5.0 (December 2026)
+
+A redesign. Same tabs, same features, new look.
+
+- **Layout**: tabs moved to a rail on the left. The top bar shows the tab's name, which
+  decks it covers (click to change) and the date. Fewer borders, quieter scrollbars, and the
+  Inter font, which ships with the add-on.
+- **Themes** now tint the background, not just the buttons. Slate is the new default; if you
+  already picked a theme, it stays.
+- **Any screen size**: the window scales with its width, so it looks the same on a laptop
+  and a big monitor. Zoom with the − 100% + buttons, Ctrl +/−/0, or Ctrl + scroll.
+- **Study Day**: cards left today in big numbers, a New / Reviews / Done bar, and a side
+  panel you can resize by dragging.
+- **Trouble Spots**: four summary tiles up top, one line per card, high miss rates in red or
+  amber, and a draggable divider. Refresh and Export are in the top bar now.
+- **Decks screen bar**: a Today row and a Tomorrow row on the same scale, with Open and Hide
+  on the right. It has its own Settings section (Full, Compact or Off, and the Tomorrow row
+  on or off). "Study tomorrow's cards now" lives on the Study Day tab only.
+
 ## 1.4.0 (December 2026)
 
 - **Look below** tab: press **Alt+F** (review screen, or Add/Edit/Browse) to flag a note with

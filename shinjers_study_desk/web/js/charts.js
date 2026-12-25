@@ -9,7 +9,8 @@
      avg:       n                 optional dashed average line
      todayIndex: i                optional, that day's label is emphasised
                                   (labels are counted from it, else from the last bar)
-     height:    px                default 150
+     height:    px                default 150, at the smallest root size (13px);
+                                  everything scales with the root size (zoom, wide windows)
    })
 
    Fills the width of `el` and redraws when `el` changes size. Colors come
@@ -18,7 +19,7 @@
   "use strict";
 
   const NS = "http://www.w3.org/2000/svg";
-  const PAD = { top: 8, right: 4, bottom: 34, left: 34 };
+  const BASE = { top: 8, right: 4, bottom: 34, left: 34 };
   const live = new Map(); // el -> opts
 
   function niceStep(max, ticks) {
@@ -39,7 +40,11 @@
   function draw(el, o) {
     const width = el.clientWidth;
     if (!width) return; // hidden; the observer redraws once it has a size
-    const height = o.height || 150;
+    // 1 at a 13px root; chart text is sized in rem by the CSS, so the
+    // padding and line spacing follow it.
+    const u = (parseFloat(getComputedStyle(document.documentElement).fontSize) || 13) / 13;
+    const PAD = { top: BASE.top * u, right: BASE.right * u, bottom: BASE.bottom * u, left: BASE.left * u };
+    const height = Math.round((o.height || 150) * u);
     const vals = o.values || [];
     const stack = o.stack || [];
     const hi = o.highlight || [];
@@ -69,7 +74,7 @@
     for (let v = 0; v <= yMax + 1e-9; v += step) {
       const yy = r(y(v)) + 0.5;
       parts.push(`<line class="${v ? "c-grid" : "c-axis"}" x1="${PAD.left}" x2="${width - PAD.right}" y1="${yy}" y2="${yy}"/>`);
-      parts.push(`<text class="c-tick" x="${PAD.left - 6}" y="${yy + 3.5}" text-anchor="end">${fmt(v)}</text>`);
+      parts.push(`<text class="c-tick" x="${r(PAD.left - 6 * u)}" y="${r(yy + 3.5 * u)}" text-anchor="end">${fmt(v)}</text>`);
     }
 
     // Range band, behind the bars.
@@ -101,8 +106,8 @@
     }
 
     // Day labels: every Nth day, counted from today so today is always labelled.
-    const twoLine = slot >= 38;
-    const labelW = twoLine ? 36 : 46;
+    const twoLine = slot >= 38 * u;
+    const labelW = (twoLine ? 36 : 46) * u;
     const every = Math.max(1, Math.ceil(labelW / slot));
     const anchor = o.todayIndex != null ? o.todayIndex : n - 1;
     for (let i = 0; i < n; i++) {
@@ -111,14 +116,14 @@
       if (!lab) continue;
       const cx = r(PAD.left + i * slot + slot / 2);
       const cls = "c-day" + (i === o.todayIndex ? " today" : "");
-      const base = height - PAD.bottom + 14;
+      const base = r(height - PAD.bottom + 14 * u);
       if (twoLine) {
         parts.push(`<text class="${cls}" x="${cx}" y="${base}" text-anchor="middle">${lab.wd}</text>`);
-        parts.push(`<text class="${cls} sub" x="${cx}" y="${base + 13}" text-anchor="middle">${lab.date}</text>`);
+        parts.push(`<text class="${cls} sub" x="${cx}" y="${r(base + 13 * u)}" text-anchor="middle">${lab.date}</text>`);
       } else {
         // Keep the first and last label inside the plot.
         let anchorTxt = "middle", lx = cx;
-        if (cx - labelW / 2 < PAD.left - 6) { anchorTxt = "start"; lx = r(PAD.left + i * slot); }
+        if (cx - labelW / 2 < PAD.left - 6 * u) { anchorTxt = "start"; lx = r(PAD.left + i * slot); }
         if (cx + labelW / 2 > width) { anchorTxt = "end"; lx = r(PAD.left + (i + 1) * slot); }
         parts.push(`<text class="${cls}" x="${lx}" y="${base}" text-anchor="${anchorTxt}">${i === o.todayIndex ? "Today" : lab.date}</text>`);
       }
@@ -155,5 +160,13 @@
     if (ro) ro.observe(el);
   }
 
-  window.charts = { bars };
+  // Redraw every live chart (after a zoom change, which may not change widths).
+  function redraw() {
+    for (const [el, o] of live) {
+      if (el.isConnected) draw(el, o);
+      else { live.delete(el); if (ro) ro.unobserve(el); }
+    }
+  }
+
+  window.charts = { bars, redraw };
 })();

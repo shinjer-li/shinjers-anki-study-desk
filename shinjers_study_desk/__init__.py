@@ -60,7 +60,7 @@ upkeep.setup()
 remap.setup()
 look_below_core.setup()
 
-mw.addonManager.setWebExports(__name__, r"web/.*\.(css|js|png)")
+mw.addonManager.setWebExports(__name__, r"web/.*\.(css|js|png|woff2)")
 gui_hooks.top_toolbar_did_init_links.append(add_toolbar_link)
 
 action = QAction("Shinjer's Study Desk…", mw)

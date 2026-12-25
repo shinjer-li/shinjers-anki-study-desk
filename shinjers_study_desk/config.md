@@ -2,9 +2,10 @@ Everything here can be changed in the Shinjer's Study Desk window (Tools > Shinj
 **Settings**, **Keyboard** and **Look below** tabs. You don't need to edit this by hand. (The Config button
 opens the Settings tab.)
 
-- `appearance.mode`: `auto` (follow Anki's night mode), `light` or `dark`.
+- `appearance.mode`: `light` (default), `dark` or `auto` (follow Anki's night mode).
 - `appearance.theme`: `slate` (default), `frost`, `navy`, `indigo`, `sage`, `teal`, `sand`,
-  `rose`, `plum`, `graphite` or `paper`.
+  `rose`, `plum`, `graphite` or `paper`. Each tints the background as well as the buttons.
+- `appearance.zoom`: how much larger the window's contents are, from `0.8` to `1.5` (default `1`).
 - `window.on_top`: keep the Shinjer's Study Desk window above other windows.
 - `toolbar_link`: show "Shinjer's Study Desk" in Anki's top bar.
 - `keyboard`: your shortcuts.
@@ -27,6 +28,8 @@ opens the Settings tab.)
   - `enabled`: show the signal on the answer of flagged notes.
   - `space`: Space (and Enter) on a flagged answer scrolls down first, and rates once
     you're at the bottom.
+  - `offset`: after a Space jump, how many pixels of what you just read stay on screen
+    above the next line (0 to 400, default 8).
   - `style`: `tab`, `bar`, `barlabel` (bar + label), `glow` or `badge`.
   - `color`: the signal's color, as `#rrggbb`.
   - `label`: the text on the tab and bar + label styles (30 characters at most).

@@ -67,6 +67,7 @@ DEFAULT_SETTINGS = {
     "days_ahead": 1,
     "extra_new": 0,
     "banner": "full",  # status bar on the Decks screen: full / compact / off
+    "banner_tomorrow": True,  # add a row with tomorrow's cards and time to it
     "auto_finish": True,  # remove the Study Ahead deck once it's empty
     "new_day_cleanup": True,  # send unfinished Study Ahead cards home overnight
     "stay_on_top": False,
@@ -131,6 +132,7 @@ def get_settings(col: Collection) -> dict:
     if "banner" not in stored and stored.get("show_banner") is False:
         settings["banner"] = "off"
     settings.pop("show_banner", None)
+    settings.pop("banner_style", None)  # 1.5.0 betas had several status bar styles
     return settings
 
 

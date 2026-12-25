@@ -50,12 +50,15 @@ def theme_color(look: dict, token: str) -> str | None:
     from web/css/tokens.css, for painting Qt before the page has loaded."""
     with open(os.path.join(WEB_DIR, "css", "tokens.css"), encoding="utf-8") as f:
         css = f.read()
-    sel = re.escape(f'[data-theme="{look["theme"]}"]')
-    if _is_dark(look):
-        sel += re.escape('[data-dark="1"]')
-    block = re.search(sel + r"\s*\{([^}]*)\}", css)
-    value = block and re.search(re.escape(token) + r":\s*(#[0-9a-fA-F]{3,8})", block.group(1))
-    return value.group(1) if value else None
+    dark = re.escape('[data-dark="1"]') if _is_dark(look) else ""
+    # A theme sets only its accent; the neutrals (like --ground) are shared,
+    # so fall back from the theme's block to the plain light/dark one.
+    for sel in (re.escape(f'[data-theme="{look["theme"]}"]') + dark, dark or ":root"):
+        block = re.search(r"(?:^|\n)" + sel + r"\s*\{([^}]*)\}", css)
+        value = block and re.search(re.escape(token) + r":\s*(#[0-9a-fA-F]{3,8})", block.group(1))
+        if value:
+            return value.group(1)
+    return None
 
 
 def tabs() -> list[Tab]:
@@ -112,7 +115,8 @@ class DeskWindow(QWidget):
         head = (
             "<script>document.documentElement.setAttribute('data-theme', "
             f"{json.dumps(look['theme'])});document.documentElement.setAttribute("
-            f"'data-dark', '{1 if dark else 0}');</script>"
+            f"'data-dark', '{1 if dark else 0}');document.documentElement.style.setProperty("
+            f"'--zoom', '{look['zoom']}');</script>"
         )
         self.web.stdHtml(
             body,

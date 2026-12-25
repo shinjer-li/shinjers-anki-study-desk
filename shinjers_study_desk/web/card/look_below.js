@@ -5,7 +5,7 @@
 window.studyDeskLookBelow = window.studyDeskLookBelow || (function () {
   "use strict";
 
-  let cfg = null;     // {style, color, label, space} from the marker, or null
+  let cfg = null;     // {style, color, label, space, offset} from the marker, or null
   let cfgText = "";
   let sig = null;
 
@@ -83,7 +83,9 @@ window.studyDeskLookBelow = window.studyDeskLookBelow || (function () {
   function jump() {
     if (below() <= 4) return false;
     const top = nextTop();
-    let target = window.scrollY + (top === Infinity ? window.innerHeight * 0.85 : top - 8);
+    // The offset leaves that much of what you just read above the next line.
+    const offset = cfg && cfg.offset != null ? Number(cfg.offset) : 8;
+    let target = window.scrollY + (top === Infinity ? window.innerHeight * 0.85 : top - offset);
     if (target <= window.scrollY + 1) target = window.scrollY + window.innerHeight * 0.85;
     window.scrollTo({ top: target, behavior: "smooth" });
     return true;

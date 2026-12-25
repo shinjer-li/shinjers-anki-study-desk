@@ -43,6 +43,8 @@ COLORS = ["#e53935", "#fb8c00", "#f9a825", "#43a047", "#00897b",
           "#1e88e5", "#8e24aa", "#d81b60", "#757575"]
 DEFAULT_TAG = "look-below"
 DEFAULT_LABEL = "↓ notes"
+DEFAULT_OFFSET = 8  # px of what you just read left on screen after a Space jump
+MAX_OFFSET = 400
 
 
 # ── settings ──────────────────────────────────────────────────────────────────
@@ -53,11 +55,19 @@ def settings() -> dict:
     return {
         "enabled": bool(s.get("enabled", True)),
         "space": bool(s.get("space", True)),
+        "offset": _offset(s.get("offset", DEFAULT_OFFSET)),
         "style": s["style"] if s.get("style") in dict(STYLES) else "tab",
         "color": s["color"] if re.fullmatch(r"#[0-9a-fA-F]{6}", str(s.get("color"))) else COLORS[0],
         "label": str(s.get("label") or DEFAULT_LABEL)[:30],
         "tag": clean_tag(s.get("tag")) or DEFAULT_TAG,
     }
+
+
+def _offset(value) -> int:
+    try:
+        return max(0, min(MAX_OFFSET, int(float(value))))
+    except (TypeError, ValueError):
+        return DEFAULT_OFFSET
 
 
 def clean_tag(text) -> str:
@@ -86,7 +96,7 @@ def page_config(note) -> dict | None:
     s = settings()
     if not s["enabled"] or not note or not note.has_tag(s["tag"]):
         return None
-    return {k: s[k] for k in ("style", "color", "label", "space")}
+    return {k: s[k] for k in ("style", "color", "label", "space", "offset")}
 
 
 def set_setting(key: str, value) -> None:
@@ -97,6 +107,8 @@ def set_setting(key: str, value) -> None:
         return
     elif key == "color" and not re.fullmatch(r"#[0-9a-fA-F]{6}", str(value)):
         return
+    elif key == "offset":
+        value = _offset(value)
     elif key == "label":
         value = str(value).strip()[:30] or DEFAULT_LABEL
     elif key == "tag":

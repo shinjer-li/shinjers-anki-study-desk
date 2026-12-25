@@ -35,6 +35,11 @@ def _anki_today() -> datetime.date:
     return datetime.date.fromtimestamp(mw.col.sched.day_cutoff - 86400)
 
 
+def today_label() -> str:
+    """Anki's today for the top bar, like "Fri, Dec 25"."""
+    return _anki_today().strftime("%a, %b %d").replace(" 0", " ")
+
+
 def _days(start: int, count: int) -> list[dict]:
     """Labels for `count` days starting `start` days from today."""
     today = _anki_today()
@@ -133,9 +138,12 @@ class StudyDayTab(Tab):
         daily = ranges.normal_range(pace["reviews"][:-1])
         year = core.pace(col, decks, status.PACE_MAX_DAYS)
         return {
-            "now": _anki_today().strftime("%a %b %d").replace(" 0", " "),
+            "now": today_label(),
             "decks": core.describe_decks(col, decks),
             "head": status.headline(col, snap),
+            # Today's progress bar: new and reviews still to do, reviews done.
+            "today": {"new": snap["new_left"], "review": snap["forecast"]["due"][0],
+                      "done": pace["reviews"][-1]},
             "rows": lab_rows(snap),
             "range_days": status.PAST_DAYS,
             "ahead": ahead,
@@ -216,16 +224,25 @@ class StudyDayTab(Tab):
                     {"key": "decks", "type": "decks", "label": "Decks",
                      "text": core.describe_decks(mw.col, s["decks"]),
                      "hint": "Study ahead, Freeze and the numbers use these decks."},
-                    {"key": "banner", "type": "choice", "label": "Status bar on the Decks screen",
-                     "value": s["banner"],
-                     "options": [["full", "Full"], ["compact", "Compact"], ["off", "Off"]]},
                     {"key": "auto_finish", "type": "switch", "value": s["auto_finish"],
                      "label": "Remove the Ahead deck when it's finished"},
                     {"key": "new_day_cleanup", "type": "switch", "value": s["new_day_cleanup"],
                      "label": "Send unfinished Ahead cards back overnight",
                      "hint": "They return to their decks with their original due dates."},
                 ],
-            }
+            },
+            {
+                "title": "Status bar on the Decks screen",
+                "rows": [
+                    {"key": "banner", "type": "choice", "label": "Show",
+                     "value": s["banner"],
+                     "options": [["full", "Full"], ["compact", "Compact"], ["off", "Off"]],
+                     "hint": "Compact shrinks it to a small pill, like Hide on the bar."},
+                    {"key": "banner_tomorrow", "type": "switch", "value": s["banner_tomorrow"],
+                     "label": "Add a Tomorrow row",
+                     "hint": "Tomorrow's cards and time under today's, on the same scale."},
+                ],
+            },
         ]
 
     def set_setting(self, desk, key, value) -> None:
@@ -240,7 +257,7 @@ class StudyDayTab(Tab):
             if value not in core.BANNER_MODES:
                 return
             s["banner"] = value
-        elif key in ("auto_finish", "new_day_cleanup"):
+        elif key in ("auto_finish", "new_day_cleanup", "banner_tomorrow"):
             s[key] = bool(value) and value != "0"
         else:
             return

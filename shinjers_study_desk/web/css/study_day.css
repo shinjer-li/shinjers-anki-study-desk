@@ -1,118 +1,135 @@
 /* Study Day tab. Layout only; shared pieces (.lab, .rb, .btn, .seg, .field,
-   .legend) live in base.css. Tokens only. */
+   .legend, .split, .chip-ic) live in base.css. Tokens only; sizes in rem. */
 
-#tab-study_day { font-variant-numeric: tabular-nums; }
-#tab-study_day .sd { max-width: 1120px; }
-#tab-study_day .cols.sd { gap: 48px; }
+/* Main column | divider | side panel. The side has its own tint instead of
+   a rule, and runs the full height. desk.split() sets --split. */
+#tab-study_day { padding: 0; }
+#tab-study_day .cols.sd {
+  min-height: 100%; gap: 0; align-items: stretch;
+  grid-template-columns: minmax(30rem, var(--split, 70%)) 1rem minmax(20rem, 1fr);
+}
+#tab-study_day .sd-main { padding: 2rem 1.4rem 3rem 2.2rem; min-width: 0; }
+#tab-study_day .sd-side { padding: 1.7rem 1.8rem 2.4rem; background: var(--side); }
 
 /* ── Headline ─────────────────────────────────────────────────────────── */
-#tab-study_day .sd-head { margin-bottom: 26px; }
-#tab-study_day .sd-titlerow { display: flex; align-items: baseline; gap: 16px; }
-#tab-study_day .sd-when { margin-left: auto; color: var(--ink-3); font-size: 12px; white-space: nowrap; }
-#tab-study_day .sd-head .lede { margin-top: 6px; max-width: 62ch; }
-#tab-study_day .sd-acts { margin-top: 14px; }
-#tab-study_day .sd-alert h1 { color: var(--flag-h); }
+#tab-study_day .sd-head { margin-bottom: 2rem; }
+#tab-study_day .sd-title {
+  font-size: 1.85rem; font-weight: 500; letter-spacing: -.015em; line-height: 1.15; color: var(--ink-2);
+}
+#tab-study_day .sd-big {
+  font-size: 3.7rem; font-weight: 650; letter-spacing: -.035em; color: var(--ink); margin-right: .1rem;
+}
+#tab-study_day .sd-head .lede { margin-top: .6rem; max-width: 68ch; }
+#tab-study_day .sd-acts { margin-top: 1.1rem; }
+#tab-study_day .sd-alert .sd-title, #tab-study_day .sd-alert .sd-big { color: var(--flag-h); }
+#tab-study_day .sd-frozen .sd-title { color: var(--frozen); }
+
+#tab-study_day .sd-today { display: flex; gap: 3px; height: .6rem; margin: 1.3rem 0 .7rem; max-width: 44rem; }
+#tab-study_day .sd-today i { min-width: 4px; background: var(--c); border-radius: .25rem; }
+#tab-study_day .sd-today-key b { color: var(--ink); font-weight: 600; }
 
 /* ── Lab table ────────────────────────────────────────────────────────── */
-#tab-study_day .sd-lab th, #tab-study_day .sd-lab td { height: 34px; }
-#tab-study_day .sd-lab thead th { height: 26px; font-weight: 500; border-bottom-color: var(--rule); }
-#tab-study_day .sd-lab tbody th { font-weight: 500; color: var(--ink); width: 34%; }
-#tab-study_day .sd-lab .res { width: 1%; padding-right: 6px; }
-#tab-study_day .sd-lab .unit { width: 1%; padding-right: 22px; }
-#tab-study_day .sd-lab .sd-refcell { padding-right: 8px; }
+#tab-study_day .sd-lab th, #tab-study_day .sd-lab td { height: 2.7rem; }
+#tab-study_day .sd-lab thead th { height: 2rem; }
+#tab-study_day .sd-lab tbody th { font-weight: 500; color: var(--ink); width: 32%; padding-left: .7rem; }
+#tab-study_day .sd-lab thead th:first-child { padding-left: .7rem; }
+#tab-study_day .sd-lab tbody tr:hover > * { background: var(--hover); }
+#tab-study_day .sd-lab .res { width: 1%; padding-right: .5rem; }
+#tab-study_day .sd-lab .unit { width: 1%; padding-right: 1.7rem; }
+#tab-study_day .sd-lab .sd-refcell { padding-right: .6rem; }
 #tab-study_day .sd-lab .ref { height: auto; }
-#tab-study_day .sd-lab .sd-flag { width: 20px; padding-right: 6px; text-align: left; }
+#tab-study_day .sd-lab .sd-flag { width: 2rem; padding-right: .5rem; text-align: left; }
 #tab-study_day .sd-lab tr.is-h .res { color: var(--flag-h); }
 #tab-study_day .sd-lab tr.is-l .res { color: var(--flag-l); }
-#tab-study_day .sd-rng { font-size: 11.5px; color: var(--ink-3); }
-#tab-study_day .sd-note { font-size: 11.5px; color: var(--ink-3); }
-#tab-study_day .sr {
-  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
-}
-#tab-study_day .sd-foot { margin-top: 10px; font-size: 11.5px; color: var(--ink-3); max-width: 70ch; }
+#tab-study_day .sd-rng { font-size: .88rem; color: var(--ink-3); }
+#tab-study_day .sd-note { font-size: .88rem; color: var(--ink-3); }
+#tab-study_day .sd-foot { margin-top: .8rem; font-size: .88rem; color: var(--ink-3); max-width: 75ch; }
+#tab-study_day .sd-foot .sw { vertical-align: -.05em; }
 
 /* ── Charts ───────────────────────────────────────────────────────────── */
-#tab-study_day .sd-sec { margin-top: 36px; }
-#tab-study_day .sd-sec .sechead { margin-bottom: 10px; }
-#tab-study_day .sd-sec .h2meta { margin-left: 0; }
+#tab-study_day .sd-sec { margin-top: 2.8rem; }
+#tab-study_day .sd-sec .sechead { margin-bottom: .8rem; }
 #tab-study_day .sd-chart { width: 100%; min-height: 1px; }
-#tab-study_day .sd-legend { margin-top: 6px; flex-wrap: wrap; row-gap: 4px; }
-#tab-study_day .sd-sw-soft { opacity: .42; }
-#tab-study_day .sd-under { margin-top: 6px; }
+#tab-study_day .sd-legend { margin-top: .5rem; }
+#tab-study_day .sd-under { margin-top: .5rem; }
 
 #tab-study_day .chart { display: block; overflow: visible; }
-#tab-study_day .chart .c-grid { stroke: var(--rule); stroke-width: 1; }
+#tab-study_day .chart .c-grid { stroke: transparent; }
 #tab-study_day .chart .c-axis { stroke: var(--rule-2); stroke-width: 1; }
 #tab-study_day .chart .c-band { fill: var(--band); }
-#tab-study_day .chart .c-val { fill: var(--cap-lav); fill-opacity: .42; }
-#tab-study_day .chart .c-hi { fill: var(--cap-lav); }
-#tab-study_day .chart .c-stack { fill: var(--cap-green); }
+#tab-study_day .chart .c-val { fill: var(--series-soft); }
+#tab-study_day .chart .c-hi { fill: var(--series); }
+#tab-study_day .chart .c-stack { fill: var(--c-green); }
 #tab-study_day .chart .c-zero { fill: var(--rule-2); }
-#tab-study_day .chart .c-avg { stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 3 3; }
-#tab-study_day .chart .c-tick { font: 10px var(--mono); fill: var(--ink-3); }
-#tab-study_day .chart .c-day { font: 10.5px var(--ui); fill: var(--ink-3); }
-#tab-study_day .chart .c-day.sub { font-size: 10px; }
+#tab-study_day .chart .c-avg { stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 4 3; opacity: .75; }
+#tab-study_day .chart .c-tick { font: .77rem var(--ui); fill: var(--ink-3); }
+#tab-study_day .chart .c-day { font: .8rem var(--ui); fill: var(--ink-3); }
+#tab-study_day .chart .c-day.sub { font-size: .77rem; }
 #tab-study_day .chart .c-day.today { fill: var(--ink); font-weight: 600; }
 #tab-study_day .chart g:hover rect { filter: brightness(.92); }
-/* Pace chart: one series, so use the solid accent. */
-#tab-study_day #sd-pace .chart .c-val { fill: var(--accent); fill-opacity: .55; }
+/* Pace: one series, in blue; today solid. */
+#tab-study_day #sd-pace .chart .c-val { fill: var(--c-blue); fill-opacity: .35; }
 
-/* ── Side column ──────────────────────────────────────────────────────── */
-#tab-study_day .sd-side { padding-top: 4px; }
-#tab-study_day .sd-block + .sd-block { margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--rule); }
-#tab-study_day .sd-block h2 { margin-bottom: 6px; }
-#tab-study_day .sd-block .hint { margin-bottom: 12px; }
-#tab-study_day .sd-block .meta { margin-bottom: 10px; }
-#tab-study_day .sd-block .field { margin-bottom: 10px; }
+/* ── Side panel ───────────────────────────────────────────────────────── */
+#tab-study_day .sd-block + .sd-block { margin-top: 2.2rem; }
+#tab-study_day .sd-phead { display: flex; align-items: center; gap: .7rem; margin-bottom: .6rem; }
+#tab-study_day .sd-phead h2 { font-size: 1.08rem; min-width: 0; overflow-wrap: anywhere; }
+#tab-study_day .sd-phead > :last-child:not(h2) { margin-left: auto; }
+#tab-study_day .sd-block .hint { margin-bottom: 1rem; }
+#tab-study_day .sd-block .meta { margin-bottom: .8rem; }
 #tab-study_day .sd-block .field label { color: var(--ink-2); }
-#tab-study_day .sd-block .field .sel { min-width: 92px; }
-#tab-study_day .sd-block .field .numin { width: 92px; }
-#tab-study_day .sd-block > .btnrow { margin-top: 14px; }
+#tab-study_day .sd-block .field .sel { min-width: 7.5rem; }
+#tab-study_day .sd-block .field .numin { width: 7.5rem; }
+#tab-study_day .sd-block > .btnrow { margin-top: 1.1rem; }
+#tab-study_day .sd-block > .btnrow > .btn.primary:only-child { flex: 1; }
+#tab-study_day .sd-block .btnrow.wrap > .btn { flex: 1 1 8rem; }
 
-#tab-study_day .sd-prog { margin-top: 4px; }
-#tab-study_day .sd-track { position: relative; display: block; height: 6px; border-radius: 3px; background: var(--rule); overflow: hidden; }
-#tab-study_day .sd-track i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--cap-green); }
-#tab-study_day .sd-progtext { margin-top: 8px; font-size: 12.5px; color: var(--ink-2); }
+#tab-study_day .sd-prog { margin-top: .3rem; }
+#tab-study_day .sd-track { position: relative; display: block; height: .5rem; border-radius: .25rem; background: var(--soft); overflow: hidden; }
+#tab-study_day .sd-track i { position: absolute; inset: 0 auto 0 0; border-radius: .25rem; background: var(--c-green); }
+#tab-study_day .sd-progtext { margin-top: .6rem; font-size: .96rem; color: var(--ink-2); }
 #tab-study_day .sd-progtext b { color: var(--ink); font-weight: 650; }
-#tab-study_day .sd-warn { margin-top: 10px; font-size: 12px; color: var(--flag-h); line-height: 1.45; }
+#tab-study_day .sd-warn { margin-top: .8rem; font-size: .92rem; color: var(--flag-h); line-height: 1.45; }
 
-#tab-study_day .sd-head.sd-frozen h1 { color: var(--frozen); }
-#tab-study_day .sd-freeze-on h2 { color: var(--frozen); }
-#tab-study_day .sd-frozen-decks { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px;
-  padding: 8px 10px; border-radius: 6px; background: var(--frozen-bg); color: var(--frozen);
-  font-size: 13.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
-#tab-study_day .sd-frozen-decks svg { flex: none; width: 16px; height: 16px; margin-top: 1px; }
-#tab-study_day .sd-frozen-list { list-style: none; margin: 4px 0 0; padding: 0; }
+#tab-study_day .sd-freeze-on .sd-phead h2 { color: var(--frozen); }
+#tab-study_day .sd-frozen-decks {
+  display: flex; align-items: flex-start; gap: .6rem; margin-bottom: .6rem;
+  padding: .65rem .8rem; border-radius: .6rem; background: var(--frozen-bg); color: var(--frozen);
+  font-size: 1.04rem; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere;
+}
+#tab-study_day .sd-frozen-decks svg { flex: none; width: 1.2rem; height: 1.2rem; margin-top: .1rem; }
+#tab-study_day .sd-frozen-list { list-style: none; margin: .3rem 0 0; padding: 0; }
 #tab-study_day .sd-frozen-list .sd-frozen-decks { align-items: center; }
 #tab-study_day .sd-fname { flex: 1; min-width: 0; }
-#tab-study_day .sd-fwhen { display: block; font-size: 11.5px; font-weight: 500; opacity: .8; }
-#tab-study_day .sd-frozen-decks .btn { flex: none; }
-#tab-study_day .sd-more-freeze { margin-top: 14px; }
-#tab-study_day .sd-hhead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-#tab-study_day .sd-hhead .linkbtn { font-size: 12px; }
-#tab-study_day .sd-confirm { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); }
+#tab-study_day .sd-fwhen { display: block; font-size: .88rem; font-weight: 500; opacity: .8; }
+#tab-study_day .sd-frozen-decks .btn { flex: none; background: var(--chip); color: var(--ink); }
+#tab-study_day .sd-more-freeze { margin-top: 1.1rem; }
+#tab-study_day .sd-phead .linkbtn { font-size: .92rem; }
+#tab-study_day .sd-confirm { display: inline-flex; align-items: center; gap: .45rem; flex-wrap: wrap; font-size: .92rem; color: var(--ink-2); }
 
-#tab-study_day .sd-hist { list-style: none; margin: 4px 0 0; padding: 0; }
-#tab-study_day .sd-hist li { padding: 9px 0; }
-#tab-study_day .sd-hist li + li { border-top: 1px solid var(--rule); }
-#tab-study_day .sd-hist li:first-child { padding-top: 2px; }
-#tab-study_day .sd-htop { display: flex; align-items: center; gap: 8px; min-height: 20px; }
-#tab-study_day .sd-htop time { font-size: 11.5px; color: var(--ink-3); }
+/* History: a coloured dot per kind instead of rules between entries. */
+#tab-study_day .sd-hist { list-style: none; margin: .2rem 0 0; padding: 0; }
+#tab-study_day .sd-hist li { position: relative; padding: .5rem 0 .5rem 1.5rem; }
+#tab-study_day .sd-hist li::before {
+  content: ""; position: absolute; left: .45rem; top: 1rem; width: .5rem; height: .5rem;
+  border-radius: 50%; background: var(--c, var(--ink-3));
+}
+#tab-study_day .sd-hist li.undone::before { background: var(--rule-2); }
+#tab-study_day .sd-htop { display: flex; align-items: center; gap: .6rem; min-height: 1.6rem; }
+#tab-study_day .sd-htop time { font-size: .88rem; color: var(--ink-3); }
 #tab-study_day .sd-htop .btn { margin-left: auto; }
-#tab-study_day .sd-hlabel { font-size: 12.5px; line-height: 1.4; margin-top: 1px; }
-#tab-study_day .sd-hnote { font-size: 11.5px; color: var(--ink-3); margin-top: 2px; }
-#tab-study_day .sd-tag { font-size: 11px; color: var(--ink-3); font-style: italic; }
+#tab-study_day .sd-hlabel { font-size: 1rem; font-weight: 500; line-height: 1.4; }
+#tab-study_day .sd-hnote { font-size: .88rem; color: var(--ink-3); margin-top: .1rem; }
+#tab-study_day .sd-tag { font-size: .85rem; color: var(--ink-3); font-style: italic; }
 #tab-study_day .sd-hist li.undone .sd-hlabel { color: var(--ink-3); text-decoration: line-through; text-decoration-thickness: 1px; }
-#tab-study_day .sd-more { margin-top: 6px; font-size: 12px; font-weight: 500; }
+#tab-study_day .sd-more { margin: .3rem 0 0 1.5rem; font-size: .92rem; font-weight: 500; }
 
-#tab-study_day .sd-decks { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--rule); font-size: 12px; color: var(--ink-3); }
-#tab-study_day .sd-deckname { color: var(--ink-2); }
-#tab-study_day .sd-decks .linkbtn { margin-left: 6px; font-size: 12px; }
-
-@media (max-width: 640px) {
-  #tab-study_day .sd-titlerow { flex-wrap: wrap; row-gap: 2px; }
-  #tab-study_day .sd-when { margin-left: 0; width: 100%; order: -1; }
+/* Narrow: the side panel moves below (base.css collapses .cols). */
+@container (max-width: 62rem) {
+  #tab-study_day .sd-main { padding-right: 2.2rem; }
+}
+@container (max-width: 44rem) {
   #tab-study_day .sd-lab tbody th { width: auto; white-space: normal; line-height: 1.3; }
   #tab-study_day .sd-rng { display: none; }
-  #tab-study_day .sd-lab .unit { padding-right: 14px; }
+  #tab-study_day .sd-lab .unit { padding-right: 1rem; }
 }

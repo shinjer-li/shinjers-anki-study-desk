@@ -84,7 +84,7 @@ notes at once.
 
 ### Settings and About
 
-Light, dark or Auto (follows Anki's night mode), eleven color themes, the window, the top-bar
+Light, dark or Auto (follows Anki's night mode), eleven color themes, zoom, the window, the top-bar
 link, and each tab's own options. **Tools › Add-ons › Shinjer's Study Desk › Config** opens
 this tab. The About tab has a quick start and links back here.
 

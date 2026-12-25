@@ -1,7 +1,8 @@
 {
     "appearance": {
-        "mode": "auto",
-        "theme": "slate"
+        "mode": "light",
+        "theme": "slate",
+        "zoom": 1
     },
     "window": {
         "on_top": false
@@ -32,6 +33,7 @@
     "look_below": {
         "enabled": true,
         "space": true,
+        "offset": 8,
         "style": "tab",
         "color": "#e53935",
         "label": "↓ notes",

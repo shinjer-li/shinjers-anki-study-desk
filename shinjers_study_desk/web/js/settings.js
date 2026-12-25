@@ -29,7 +29,7 @@
     }
     if (r.type === "choice") {
       const opts = r.options || [];
-      if (opts.length <= 3) return seg(`data-choice ${tk}`, opts, r.value, r.label);
+      if (opts.length <= 4) return seg(`data-choice ${tk}`, opts, r.value, r.label);
       return `<select class="sel" ${tk} aria-labelledby="${id}">` +
         opts.map(([v, l]) => `<option value="${desk.esc(v)}"${String(v) === String(r.value) ? " selected" : ""}>${desk.esc(l)}</option>`).join("") +
         "</select>";
@@ -61,7 +61,7 @@
 
   function render(el, data) {
     data = data || {};
-    let html = `<div class="set-wrap"><h1>Settings</h1>` + appearanceSection(data);
+    let html = `<div class="set-wrap">` + appearanceSection(data);
     (data.sections || []).forEach((s, si) => {
       if (!s.rows || !s.rows.length) return;
       html += `<section class="set-section"><h2>${desk.esc(s.title)}</h2><div class="set-card">` +

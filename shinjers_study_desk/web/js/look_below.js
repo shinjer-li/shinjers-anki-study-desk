@@ -52,7 +52,6 @@
     const labelUsed = d.style === "tab" || d.style === "barlabel";
 
     el.innerHTML = `<div class="lb-wrap" style="--sd-lb:${d.color};--sd-lb-ink:${inkFor(d.color)}">` +
-      `<h1>Look below</h1>` +
       `<p class="lede">Flag a note and its answer shows a signal while there's more further down.</p>` +
 
       `<section class="lb-section"><div class="lb-card">` +
@@ -61,6 +60,10 @@
       row("Space jumps down first", "On a flagged answer, Space (or Enter) scrolls the next cut-off text or image " +
         "to the top of the screen. At the bottom it rates the card as usual.",
         sw("space", d.space, "Space jumps down first")) +
+      row("Jump offset", "How much of what you just read stays on screen above the next line after a jump. " +
+        "Raise it to keep more context, or set 0 to put the next line right at the top.",
+        `<input class="lb-in lb-num num" type="number" data-input="offset" min="0" max="400" step="10" ` +
+        `value="${desk.esc(d.offset)}"${d.space ? "" : " disabled"} aria-label="Jump offset in pixels"><span class="hint">px</span>`) +
       row("Flag or unflag a note", `Review: ${keys(d.keys.review)} &nbsp; Add, Edit and Browse: ${keys(d.keys.editor)}. ` +
         "Press again to unflag. Browse also has Notes › Look below on/off for several notes.",
         `<button type="button" class="btn sm" data-cmd="keyboard">Change keys…</button>`) +

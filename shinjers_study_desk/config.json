@@ -28,5 +28,13 @@
             "Shift+F10",
             "Shift+F12"
         ]
+    },
+    "look_below": {
+        "enabled": true,
+        "space": true,
+        "style": "tab",
+        "color": "#e53935",
+        "label": "↓ notes",
+        "tag": "look-below"
     }
 }

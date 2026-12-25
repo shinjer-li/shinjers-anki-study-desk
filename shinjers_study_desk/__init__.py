@@ -13,6 +13,7 @@ Layout:
   study_day/     Study ahead, Freeze, the day's numbers, the Decks status bar
   trouble/       Trouble Spots (read-only analysis of your misses)
   keyboard/      the shortcut remapper, smart undo and card tools
+  look_below/    the Look below tag, its signal on the answer, and its tab
   settings/      the Settings tab
   about/         the About tab (version, quick start, help links)
   web/           the page: index.html, css/, js/
@@ -27,13 +28,15 @@ from . import prefs, window
 from .about.tab import AboutTab
 from .keyboard import remap
 from .keyboard.tab import KeyboardTab
+from .look_below import core as look_below_core
+from .look_below.tab import LookBelowTab
 from .settings.tab import SettingsTab
 from .study_day import upkeep
 from .study_day.tab import StudyDayTab
 from .trouble.tab import TroubleTab
 
 # The rail shows tabs in this order (Settings is pinned to the bottom).
-TABS = [StudyDayTab(), TroubleTab(), KeyboardTab(), AboutTab(), SettingsTab()]
+TABS = [StudyDayTab(), TroubleTab(), KeyboardTab(), LookBelowTab(), AboutTab(), SettingsTab()]
 
 
 def add_toolbar_link(links: list[str], toolbar) -> None:
@@ -55,6 +58,7 @@ gui_hooks.profile_did_open.append(prefs.migrate)
 window.setup(TABS)
 upkeep.setup()
 remap.setup()
+look_below_core.setup()
 
 mw.addonManager.setWebExports(__name__, r"web/.*\.(css|js|png)")
 gui_hooks.top_toolbar_did_init_links.append(add_toolbar_link)

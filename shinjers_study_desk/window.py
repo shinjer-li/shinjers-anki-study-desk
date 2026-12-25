@@ -29,8 +29,8 @@ LOGO = os.path.join(WEB_DIR, "img", "logo.png")
 
 # Loaded in this order. Add a tab's files here.
 ASSETS = {
-    "css": ["tokens", "base", "study_day", "trouble", "keyboard", "settings", "about"],
-    "js": ["icons", "desk", "charts", "study_day", "trouble", "keyboard", "settings", "about"],
+    "css": ["tokens", "base", "study_day", "trouble", "keyboard", "look_below", "settings", "about"],
+    "js": ["icons", "desk", "charts", "study_day", "trouble", "keyboard", "look_below", "settings", "about"],
 }
 
 _tabs: list[Tab] = []

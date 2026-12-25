@@ -1,7 +1,7 @@
 # Shinjer's Study Desk
 
-An Anki add-on that puts your study day, the topics you miss most, and your keyboard shortcuts
-in one window. Built for Step 1 students using AnKing-style decks, and it works with any deck.
+An Anki add-on that puts your study day, the topics you miss most, your keyboard shortcuts
+and a Look below flag in one window. Built for Step 1 students using AnKing-style decks, and it works with any deck.
 
 ![Study Day tab](docs/screenshots/study-day.png)
 
@@ -60,15 +60,27 @@ unbind it. **Smart undo** flips back to the question instead of undoing a review
 It also adds review keys for AnKing cards: `c` reveals the next cloze and `v` reveals them all,
 `p` copies the image under the mouse (or right-click › Copy image), and `g` copies the card's
 text with the clozes filled in. Open next hint and Open all hints (First Aid, Bootcamp…) can be
-bound too.
+bound too, and so can Shuffle occlusion order for Image Occlusion (Reveal in Order) cards.
 
 **Making cards** covers the Add, Edit and Browse windows. `Ctrl+Shift+C` adds a new cloze,
 `Ctrl+Shift+B` reuses the same cloze number, `Ctrl+Shift+K` removes the cloze at the cursor
 (`Ctrl+Z` undoes any of these). `Ctrl+Shift+O` turns AnKing's One by one on or off,
-`Ctrl+Shift+G` duplicates the note, and `Ctrl+Shift+U` in the Browser shows the deck's cards
+`Ctrl+Shift+G` duplicates the note (Browse then shows the copy), and `Ctrl+Shift+U` in the Browser shows the deck's cards
 that aren't suspended.
 
 ![Keyboard](docs/screenshots/keyboard.png)
+
+### Look below
+
+For notes with something worth reading further down the answer, like your own comments.
+Press **Alt+F** on the review screen (or in Add, Edit and Browse) to flag the note; press it
+again to unflag. On a flagged answer, a signal sits at the bottom of the screen while there's
+more below, and **Space** scrolls down to it before it rates the card. Pick the signal's style
+(tab, bar, bar + label, glow or badge), color and label. Flags are a normal tag
+(`look-below`), separate from Anki's Mark. Browse › Notes › Look below on/off flags several
+notes at once.
+
+![Look below](docs/screenshots/look-below.png)
 
 ### Settings and About
 

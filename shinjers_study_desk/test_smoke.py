@@ -81,7 +81,8 @@ mw = types.SimpleNamespace(
         addonsFolder=lambda: tempfile.gettempdir()),
 )
 
-for name in ["aqt", "aqt.qt", "aqt.utils", "aqt.operations", "aqt.theme", "aqt.webview"]:
+for name in ["aqt", "aqt.qt", "aqt.utils", "aqt.operations", "aqt.operations.note",
+             "aqt.operations.tag", "aqt.theme", "aqt.webview"]:
     sys.modules[name] = StubModule(name)
 sys.modules["aqt"].mw = mw
 sys.modules["aqt"].gui_hooks = Hooks()
@@ -103,7 +104,8 @@ assert [s["id"] for s in kb["scopes"]] == ["review", "overview", "global", "edit
 review = next(s for s in kb["scopes"] if s["id"] == "review")
 anking = next(g for g in review["groups"] if g["title"] == "AnKing & copy")
 assert [r["name"] for r in anking["rows"]] == [
-    "reveal_next", "reveal_all", "hint_next", "hint_all", "copy_text", "copy_image"], anking
+    "reveal_next", "reveal_all", "hint_next", "hint_all", "shuffle_occlusion", "copy_text",
+    "copy_image"], anking
 assert next(r for r in anking["rows"] if r["name"] == "reveal_next")["keys"] == ["c"], anking
 editor = next(s for s in kb["scopes"] if s["id"] == "editor")
 rows = {r["name"]: r for g in editor["groups"] for r in g["rows"]}
@@ -147,6 +149,37 @@ ab = next(t for t in shinjers_study_desk.TABS if t.id == "about").data(None)
 assert ab["version"] and "github" in ab["links"] and "ankiweb" not in ab["links"], ab
 print("about: data ok")
 assert CONFIG.get("migrated") is True
+
+# Look below: Alt+F on both screens, the tab's data, settings, and the card marker.
+lb = shinjers_study_desk.look_below.core
+review_rows = {r["name"]: r for g in review["groups"] for r in g["rows"]}
+assert review_rows["look_below"]["keys"] == ["Alt+F"], review_rows["look_below"]
+assert rows["look_below"]["keys"] == ["Alt+F"], rows["look_below"]
+lbtab = next(t for t in shinjers_study_desk.TABS if t.id == "look_below")
+d = lbtab.data(None)
+assert d["tag"] == "look-below" and d["style"] == "tab" and d["count"] == 0, d
+assert d["keys"]["editor"] == ["Alt+F"], d["keys"]
+lb.set_setting("color", "#00ff00")
+lb.set_setting("color", "red")  # not a hex color: ignored
+lb.set_setting("label", "  ")   # empty: back to the default
+lb.set_setting("style", "nope")
+assert (lb.settings()["color"], lb.settings()["label"], lb.settings()["style"]) == ("#00ff00", "↓ notes", "tab")
+assert lb.clean_tag(' my "notes" ') == "my-notes"
+flagged = col.new_note(col.models.by_name("Basic"))
+flagged["Front"], flagged["Back"] = "q", "it's <b>a</b>"
+flagged.add_tag("look-below")
+col.add_note(flagged, col.decks.id("Default"))
+card = flagged.cards()[0]
+assert lb.count() == 1
+html = lb.on_card_will_show("A", card, "reviewAnswer")
+assert "id='sd-lookbelow'" in html and '"style": "tab"' in html, html
+assert lb.on_card_will_show("Q", card, "reviewQuestion") == "Q"
+lb.set_setting("enabled", False)
+assert lb.on_card_will_show("A", card, "reviewAnswer") == "A"
+lb.set_setting("enabled", True)
+CONFIG["look_below"]["color"] = "#e53935"
+col.remove_notes([flagged.id])
+print("look below: ok")
 
 note = col.new_note(col.models.by_name("Basic"))
 note["Front"], note["Back"] = "q", "a"

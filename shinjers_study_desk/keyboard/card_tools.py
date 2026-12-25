@@ -6,6 +6,8 @@ shortcut on the Keyboard tab:
 - Open next hint / open all hints: AnKing's hint buttons (First Aid, Bootcamp...)
   and Anki's own {{hint:}} fields.
 - Copy image: the image under the mouse, or the card's images one per press.
+- Shuffle occlusion order: the Shuffle switch on Image Occlusion (Reveal in
+  Order) cards.
 - Copy card text: the card's main text with the clozes filled in, without
   Extra or the hints, ready to paste into a search.
 
@@ -23,6 +25,7 @@ from aqt.qt import QGuiApplication, QImage, Qt, QUrl
 from aqt.utils import tooltip
 
 from .. import prefs
+from ..look_below import core as look_below
 
 JS = f"/_addons/{prefs.ADDON}/web/card/card_tools.js"
 
@@ -46,6 +49,10 @@ def reveal_next() -> None:
 
 def reveal_all() -> None:
     _call("revealAll", _say("This card has no Reveal buttons"))
+
+
+def shuffle_occlusion() -> None:
+    _call("shuffle", _say("This card has no Shuffle switch"))
 
 
 def hint_next() -> None:
@@ -132,8 +139,10 @@ REVIEW_EXTRAS = [
     ("reveal_all", ["v"], reveal_all),
     ("hint_next", [], hint_next),
     ("hint_all", [], hint_all),
+    ("shuffle_occlusion", ["v"], shuffle_occlusion),
     ("copy_image", ["p"], copy_image),
     ("copy_text", ["g"], copy_text),
+    ("look_below", ["Alt+F"], look_below.toggle_review),
 ]
 
 

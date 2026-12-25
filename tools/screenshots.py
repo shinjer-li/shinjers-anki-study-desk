@@ -25,6 +25,7 @@ SHOTS = [
     ("study-day-dark", "study_day", "dark", "slate", None),
     ("trouble-spots", "trouble", "light", "slate", None),
     ("keyboard", "keyboard", "light", "slate", None),
+    ("look-below", "look_below", "light", "slate", None),
     ("settings-dark", "settings", "dark", "navy", None),
     ("about", "about", "light", "slate", None),
 ]

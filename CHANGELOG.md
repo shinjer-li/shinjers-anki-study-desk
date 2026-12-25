@@ -1,5 +1,18 @@
 # What's new
 
+## 1.4.0 (December 2026)
+
+- **Look below** tab: press **Alt+F** (review screen, or Add/Edit/Browse) to flag a note with
+  the `look-below` tag; press again to unflag. On a flagged answer, a signal (tab, bar, bar +
+  label, glow or badge, any color, your own label) shows while there's more below, and Space
+  scrolls down to it before rating. Browse › Notes › Look below on/off flags several notes.
+  Separate from Anki's Mark.
+- **Shuffle occlusion order**: a review key for Image Occlusion (Reveal in Order) cards that
+  flips their Shuffle switch. It starts on `v` when Reveal all clozes isn't using `v`
+  (Keyboard tab › AnKing & copy).
+- Duplicate note (`Ctrl+Shift+G`): once the copy is added, an open Browse window searches
+  again and selects the copy.
+
 ## 1.2.0 (December 2026)
 
 - **Freeze per deck**: Freeze now freezes the decks picked in the Decks setting, and other

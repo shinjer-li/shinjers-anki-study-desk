@@ -66,7 +66,12 @@ aqt = types.ModuleType("aqt"); aqt.gui_hooks = hooks; aqt.mw = mw
 aqt_qt = types.ModuleType("aqt.qt"); aqt_qt.QAction = QAction; aqt_qt.QKeySequence = QKeySequence; aqt_qt.QShortcut = QShortcut
 aqt_qt.QGuiApplication = aqt_qt.QImage = aqt_qt.Qt = aqt_qt.QUrl = object
 aqt_utils = types.ModuleType("aqt.utils"); aqt_utils.showText = lambda *a, **k: print(a[0]); aqt_utils.tooltip = lambda *a, **k: print("TOOLTIP:", a[0])
-sys.modules.update({"aqt": aqt, "aqt.qt": aqt_qt, "aqt.utils": aqt_utils})
+aqt.dialogs = types.SimpleNamespace(_dialogs={})
+aqt_ops = types.ModuleType("aqt.operations"); aqt_ops.CollectionOp = object
+aqt_ops_note = types.ModuleType("aqt.operations.note"); aqt_ops_note.update_note = None
+aqt_ops_tag = types.ModuleType("aqt.operations.tag"); aqt_ops_tag.add_tags_to_notes = aqt_ops_tag.remove_tags_from_notes = None
+sys.modules.update({"aqt": aqt, "aqt.qt": aqt_qt, "aqt.utils": aqt_utils, "aqt.operations": aqt_ops,
+                    "aqt.operations.note": aqt_ops_note, "aqt.operations.tag": aqt_ops_tag})
 import os
 ADDONS = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ADDONS)
@@ -187,6 +192,13 @@ check("Anki's v moves aside for reveal_all", r["reveal_all"] == ["V"] and r["rep
       and "reveal_all" in n["replay_voice"] and not e) or print(r, n, e)
 check("keys call our handlers", dict(new)["C"] is ct.reveal_next and dict(new)["V"] is ct.reveal_all
       and dict(new)["F6"] is replay_voice)
+check("shuffle waits while reveal_all has v", r["shuffle_occlusion"] == [] and r["reveal_all"] == ["V"]) or print(r)
+r, n, e = run({"review": {"reveal_all": "g"}})
+check("shuffle gets v once reveal_all moves", r["shuffle_occlusion"] == ["V"] and r["reveal_all"] == ["G"]
+      and "V" not in r.get("replay_voice", []) and not e) or print(r, n, e)
+new, *_ = kbr.remap_state("review", with_v)
+check("v calls shuffle, Anki's v moves aside", dict(new).get("V") is ct.shuffle_occlusion
+      and "V" not in [k for k, fn in new if fn is replay_voice]) or print(new)
 r, n, e = run({"review": {"mark": "c"}})
 check("your own c beats the default", r["mark"] == ["C"] and r["reveal_next"] == [] and not e) or print(r, e)
 r, n, e = run({"review": {"reveal_next": "", "hint_next": "h", "copy_image": "x"}})
@@ -245,5 +257,21 @@ su.undo()
 check("undo stops at session start", calls == ["undo", "undo"])
 op(15, undo=""); su.undo()
 check("cleared history -> nothing to undo", calls == ["undo", "undo"])
+
+# ---- Alt+F on a screen takes the underline off &File, and gives it back after ----
+class Menu:
+    def __init__(s, t): s.t = t
+    def title(s): return s.t
+    def setTitle(s, t): s.t = t
+    def menu(s): return s
+file_menu, edit_menu = Menu("&File"), Menu("&Edit")
+mw.form.menubar = types.SimpleNamespace(actions=lambda: [file_menu, edit_menu])
+kbr.shadow_menu_letters({"Alt+F", "Space"})
+check("Alt+F shadows &File only", (file_menu.t, edit_menu.t) == ("File", "&Edit"))
+kbr.shadow_menu_letters(set())
+check("other screens get &File back", file_menu.t == "&File")
+review_keys = kbr.remap_state("review", Reviewer()._shortcutKeys())[1]
+check("Look below on/off starts on Alt+F", review_keys.get("look_below") == ["Alt+F"])
+
 print("\nFAILURES:", fails)
 sys.exit(1 if fails else 0)

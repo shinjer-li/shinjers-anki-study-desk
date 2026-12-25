@@ -178,7 +178,9 @@ def build(col: Collection) -> int:
             cards.extend([add(t, [FA + tag], min(.7, miss * 2.5))] * 12)
         leaf = tag.split("::")[-1].split("_", 1)[1].replace("_", " ")
         for i in range(300):  # more cards per topic, so the counts look real
-            cards.append(add(f"Sample card {i + 1} on {leaf.lower()}", [FA + tag], miss * .9))
+            # A few carry the Look below tag, so its tab has notes to count.
+            look = ["look-below"] if i % 75 == 0 else []
+            cards.append(add(f"Sample card {i + 1} on {leaf.lower()}", [FA + tag] + look, miss * .9))
     for i in range(120):  # new cards, never studied
         add(f"New sample card {i + 1}", [FA + "04_Pathology::01_Cellular_injury::01_Apoptosis"], 0)
 
@@ -233,7 +235,7 @@ def main() -> None:
             setWebExports=lambda *a: None, setConfigAction=lambda *a: None,
             addonsFolder=lambda: tempfile.gettempdir()),
     )
-    for name in ["aqt", "aqt.qt", "aqt.utils", "aqt.operations", "aqt.theme", "aqt.webview"]:
+    for name in ["aqt", "aqt.qt", "aqt.utils", "aqt.operations", "aqt.operations.note", "aqt.operations.tag", "aqt.theme", "aqt.webview"]:
         sys.modules[name] = StubModule(name)
     sys.modules["aqt"].mw = mw
     sys.modules["aqt"].gui_hooks = Hooks()

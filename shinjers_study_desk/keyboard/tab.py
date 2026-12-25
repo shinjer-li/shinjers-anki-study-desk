@@ -48,7 +48,9 @@ LABELS = {
     "reset_zoom": "Reset zoom",
     "reveal_next": "Reveal next cloze", "reveal_all": "Reveal all clozes",
     "hint_next": "Open next hint", "hint_all": "Open all hints",
+    "shuffle_occlusion": "Shuffle occlusion order",
     "copy_image": "Copy image", "copy_text": "Copy card text",
+    "look_below": "Look below on/off",
     "cloze_new": "New cloze", "cloze_same": "Same cloze number",
     "cloze_remove": "Remove cloze", "cloze_remove_all": "Remove all clozes in the field",
     "one_by_one": "One by one on/off", "duplicate": "Duplicate note",
@@ -63,8 +65,9 @@ EDITOR_NOTES = {
     "cloze_same": "Uses the highest cloze number already on the note.",
     "cloze_remove": "The cloze at the cursor, or every cloze in the selection.",
     "one_by_one": "Fills or empties the AnKing One by one field. Press again to undo.",
-    "duplicate": "Edit or Browse: opens Add with a copy. Add: adds it and keeps the text.",
+    "duplicate": "Edit or Browse: opens Add with a copy. Add: adds it and keeps the text. Browse then shows the copy.",
     "browse_unsuspended": "Uses the selected card's deck.",
+    "look_below": "Adds or removes the Look below tag. Not copied to the next note.",
 }
 
 # Rows are grouped so the long lists are easy to scan. Anything not listed
@@ -72,11 +75,11 @@ EDITOR_NOTES = {
 GROUPS = {
     "review": [
         ("Answer", ["again", "hard", "good", "easy", "show_answer", "undo"]),
-        ("Card", ["mark", *[f"flag_{i}" for i in range(1, 8)], "suspend_card",
+        ("Card", ["mark", "look_below", *[f"flag_{i}" for i in range(1, 8)], "suspend_card",
                   "suspend_note", "bury_card", "bury_note", "edit", "forget",
                   "set_due_date", "create_copy", "delete_note"]),
         ("AnKing & copy", ["reveal_next", "reveal_all", "hint_next", "hint_all",
-                           "copy_text", "copy_image"]),
+                           "shuffle_occlusion", "copy_text", "copy_image"]),
         ("Audio", ["replay_audio", "pause_audio", "seek_backward", "seek_forward",
                    "record_voice", "replay_voice"]),
         ("Other", []),
@@ -84,7 +87,7 @@ GROUPS = {
     "overview": [("Deck", [])],
     "editor": [
         ("Cloze", ["cloze_new", "cloze_same", "cloze_remove", "cloze_remove_all"]),
-        ("Note", ["one_by_one", "duplicate"]),
+        ("Note", ["one_by_one", "duplicate", "look_below"]),
         ("Browse", ["browse_unsuspended"]),
     ],
     "global": [

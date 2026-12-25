@@ -53,6 +53,12 @@ window.studyDeskCard = window.studyDeskCard || (function () {
     return true;
   }
 
+  // ── Image Occlusion (Reveal in Order) ───────────────────────────────────────
+  // The card's Shuffle switch; it returns false when the card has none.
+  function shuffle() {
+    return typeof window.shuffleOcclusion === "function" && window.shuffleOcclusion();
+  }
+
   // ── hint buttons ────────────────────────────────────────────────────────────
   // A closed hint (AnKing's buttons and Anki's {{hint:}}) shows an <a class="hint">.
   function closedHints() {
@@ -166,5 +172,5 @@ window.studyDeskCard = window.studyDeskCard || (function () {
   style.textContent = "img.sd-copied{outline:3px solid #2e9d6a;outline-offset:2px;transition:outline-color .6s}";
   document.head.appendChild(style);
 
-  return { revealNext, revealAll, hintNext, hintAll, pickImage, cardText };
+  return { revealNext, revealAll, shuffle, hintNext, hintAll, pickImage, cardText };
 })();

@@ -1,0 +1,80 @@
+/* Look below tab */
+#tab-look_below .lb-wrap { max-width: 720px; }
+#tab-look_below .lb-section { margin-top: 24px; }
+#tab-look_below .lb-section h2 { margin: 0 0 10px; }
+#tab-look_below .lb-card { background: var(--sheet); border-radius: 6px; box-shadow: var(--shadow); padding: 0 20px; }
+#tab-look_below .lb-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 24px;
+  min-height: 56px; padding: 14px 0;
+}
+#tab-look_below .lb-row + .lb-row { border-top: 1px solid var(--rule); }
+#tab-look_below .lb-text { min-width: 0; flex: 1; }
+#tab-look_below .lb-label { font-weight: 500; color: var(--ink); }
+#tab-look_below .lb-text .hint { margin-top: 3px; max-width: 58ch; }
+#tab-look_below .lb-ctl { flex: none; display: flex; align-items: center; gap: 10px; }
+#tab-look_below kbd {
+  font: 600 11px var(--mono); padding: 1px 5px; border-radius: 3px;
+  border: 1px solid var(--rule-2); background: var(--ground); color: var(--ink-2);
+}
+#tab-look_below .lb-in {
+  width: 150px; height: 30px; padding: 0 8px; border: 1px solid var(--rule-2); border-radius: 4px;
+  background: var(--sheet); color: var(--ink); font-size: 12.5px;
+}
+#tab-look_below .lb-in:hover { border-color: var(--ink-3); }
+#tab-look_below .lb-in:disabled { opacity: .5; }
+
+/* Style tiles: a tiny answer with the signal, drawn with the card page's classes. */
+#tab-look_below .lb-tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+#tab-look_below .lb-tile {
+  display: flex; flex-direction: column; gap: 6px; padding: 6px 6px 7px;
+  border: 1px solid var(--rule); border-radius: 8px; background: transparent;
+  color: var(--ink-2); font-size: 12.5px; font-weight: 600;
+  transition: border-color .15s;
+}
+#tab-look_below .lb-tile:hover { border-color: var(--rule-2); color: var(--ink); }
+#tab-look_below .lb-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); color: var(--ink); }
+#tab-look_below .lb-mini {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px;
+  height: 72px; padding-top: 10px; border-radius: 5px; overflow: hidden;
+  background: var(--ground); box-shadow: inset 0 0 0 1px var(--rule);
+}
+#tab-look_below .lb-l { display: block; height: 4px; border-radius: 2px; background: var(--ink-3); opacity: .5; }
+#tab-look_below .lb-l.w1 { width: 70%; } #tab-look_below .lb-l.w2 { width: 50%; } #tab-look_below .lb-l.w3 { width: 40%; opacity: .8; }
+#tab-look_below .lb-hr { display: block; width: 80%; height: 1px; background: var(--rule-2); }
+#tab-look_below .lb-name { text-align: center; line-height: 1.2; }
+
+#tab-look_below .sd-lb { position: absolute; left: 0; right: 0; bottom: 0; }
+#tab-look_below .sd-lb-label { position: absolute; bottom: 0; font-weight: 600; white-space: nowrap; }
+#tab-look_below .sd-lb-bar, #tab-look_below .sd-lb-barlabel { height: 3px; background: var(--sd-lb); }
+#tab-look_below .sd-lb-barlabel .sd-lb-label { right: 5px; bottom: 5px; font-size: 9px; color: var(--sd-lb); }
+#tab-look_below .sd-lb-tab .sd-lb-label {
+  left: 50%; transform: translateX(-50%); max-width: 90%; overflow: hidden; text-overflow: ellipsis;
+  padding: 2px 8px 3px; border-radius: 5px 5px 0 0; font-size: 9.5px;
+  background: var(--sd-lb); color: var(--sd-lb-ink);
+}
+#tab-look_below .sd-lb-glow {
+  height: 22px; background: linear-gradient(to top, color-mix(in srgb, var(--sd-lb) 55%, transparent), transparent);
+}
+#tab-look_below .sd-lb-badge .sd-lb-label {
+  right: 6px; bottom: 6px; width: 16px; height: 16px; border-radius: 50%; font-size: 10px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--sd-lb); color: var(--sd-lb-ink);
+}
+
+#tab-look_below .lb-swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+#tab-look_below .lb-sw {
+  position: relative; width: 24px; height: 24px; padding: 0; border-radius: 50%;
+  border: 1px solid var(--rule-2); background: var(--c); cursor: pointer;
+}
+#tab-look_below .lb-sw[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--accent); }
+#tab-look_below .lb-custom {
+  display: flex; align-items: center; justify-content: center;
+  color: var(--ink-2); font-weight: 700; font-size: 14px; line-height: 1;
+}
+#tab-look_below .lb-custom[aria-pressed="true"] { color: var(--sd-lb-ink); }
+#tab-look_below .lb-custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+@media (max-width: 640px) {
+  #tab-look_below .lb-row { flex-direction: column; align-items: flex-start; gap: 10px; }
+  #tab-look_below .lb-tiles { grid-template-columns: repeat(3, 1fr); }
+}

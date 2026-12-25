@@ -6,6 +6,7 @@ overview, or everywhere. The bindings live in the add-on config under
 Ported from Keybind Remapper; the conflict rules are in resolver.py.
 """
 
+import re
 from functools import partial
 
 from aqt import gui_hooks, mw
@@ -13,6 +14,7 @@ from aqt.qt import QAction, QKeySequence, QShortcut
 from aqt.utils import tooltip
 
 from .. import prefs
+from ..look_below import core as look_below
 from . import card_editor, card_tools, smart_undo
 from .resolver import POLICIES, SWAP, parse_keys, resolve, translate_names
 
@@ -293,6 +295,8 @@ def remap_state(state, shortcuts):
         fns[name] = fn
     if state == "review" and "undo" in fns and config().get("smart_undo", True):
         fns["undo"] = smart_undo.undo
+    if state == "review" and "show_answer" in fns:
+        fns["show_answer"] = look_below.space_first(fns["show_answer"])
 
     actions = STATE_ACTIONS[state]
     wanted, errors = read_section(state)
@@ -305,9 +309,12 @@ def remap_state(state, shortcuts):
     # Keys you gave to something yourself always win over these defaults.
     defaults = {}
     taken = {k for keys in wanted.values() for k in keys} | app_wide.wanted_keys
+    # When two of our defaults share a key (Reveal all and Shuffle both start on
+    # v), the one listed first keeps it.
     for name, keys, _ in extras:
         if name not in wanted:
             defaults[name] = wanted[name] = [k for k in map(norm, keys) if k not in taken]
+            taken.update(defaults[name])
     wanted, name_errors = translate_names(current, wanted)
 
     reserved = app_wide.wanted_keys
@@ -336,12 +343,37 @@ def on_state_shortcuts(state, shortcuts):
     new_list, result, notes, errors = remap_state(state, shortcuts)
     shortcuts[:] = new_list
     last_reports[state] = (result, notes, errors)
-    app_wide.apply(shadow={k for keys in result.values() for k in keys})
+    screen_keys = {k for keys in result.values() for k in keys}
+    app_wide.apply(shadow=screen_keys)
+    shadow_menu_letters(screen_keys)
 
 
 def on_state_did_change(new_state, old_state):
     if new_state not in STATE_ACTIONS:
         app_wide.apply()
+        shadow_menu_letters(set())
+
+
+_menu_titles = {}  # menu -> its title with the & letter, while that letter is shadowed
+
+
+def shadow_menu_letters(keys):
+    """Alt+F on a screen would clash with &File's Alt+F (Windows, Linux) and Qt
+    would fire neither. While a screen uses Alt+<letter>, the menu with that
+    letter loses its underline; it gets it back on other screens."""
+    letters = {k[4:].lower() for k in keys if re.fullmatch(r"Alt\+\w", k)}
+    menubar = getattr(mw.form, "menubar", None)
+    for action in menubar.actions() if menubar else []:
+        menu = action.menu()
+        if menu is None:
+            continue
+        title = _menu_titles.get(menu, menu.title())
+        m = re.search(r"&(\w)", title)
+        if m and m.group(1).lower() in letters:
+            _menu_titles[menu] = title
+            menu.setTitle(title[:m.start()] + title[m.start() + 1:])
+        elif menu in _menu_titles:
+            menu.setTitle(_menu_titles.pop(menu))
 
 
 def refresh_current_screen():

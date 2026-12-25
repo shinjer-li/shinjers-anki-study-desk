@@ -10,7 +10,8 @@ Keyboard tab's "Making cards" section (config section "editor"):
   selection); Remove all clozes does the whole field.
 - One by one: fill or empty the AnKing "One by one" field.
 - Duplicate: in Browse/Edit, open the Add window with a copy of the note; in
-  Add, add the note and keep its fields for the next one.
+  Add, add the note and keep its fields for the next one. Once the copy is
+  added, an open Browse window searches again and selects it.
 - Browse: not-suspended cards in the selected card's deck (also a deck
   right-click item).
 
@@ -30,6 +31,7 @@ from aqt.qt import QKeySequence, QShortcut
 from aqt.utils import tooltip
 
 from .. import prefs
+from ..look_below import core as look_below
 
 JS = f"/_addons/{prefs.ADDON}/web/card/editor_tools.js"
 MSG = "studydesk:"
@@ -139,11 +141,15 @@ def one_by_one(editor) -> None:
 
 # (AddCards window, field contents) while "add and keep" waits for the add.
 _keep: tuple | None = None
+# A duplicate is waiting to be added; Browse shows it once it is.
+_dup_pending = False
 
 
 def duplicate(editor) -> None:
+    global _dup_pending
     if not editor.note:
         return
+    _dup_pending = True
     if editor.addMode:
         _add_and_keep(editor)
     else:
@@ -174,7 +180,10 @@ def _add_and_keep(editor) -> None:
 
 def on_note_added(note) -> None:
     """After "add and keep", put the fields back into the fresh note."""
-    global _keep
+    global _keep, _dup_pending
+    if _dup_pending:
+        _dup_pending = False
+        _show_in_browser(note)
     if not _keep:
         return
     addcards, fields = _keep
@@ -186,6 +195,34 @@ def on_note_added(note) -> None:
         editor.note.fields = fields[:]
         editor.loadNote(focusTo=0)
         tooltip("Added. The fields are kept for the next one.", period=1500)
+
+
+def _show_in_browser(note) -> None:
+    """Run the open Browse window's search again, so the new copy shows up, and select it."""
+    import aqt
+
+    browser = aqt.dialogs._dialogs.get("Browser", [None, None])[1]
+    if not browser or not note.id:
+        return
+
+    def go() -> None:
+        cards = note.card_ids()
+        if not cards:
+            return
+        last = getattr(browser, "_lastSearchTxt", "") or ""
+        # The copy can fall outside the search (e.g. a single nid:): add it.
+        if not last.strip():
+            browser.search_for(f"nid:{note.id}")
+        elif mw.col.find_cards(f"({last}) nid:{note.id}"):
+            browser.search()
+        else:
+            browser.search_for(f"({last}) OR nid:{note.id}")
+        browser.table.select_single_card(cards[0])
+
+    try:
+        browser.editor.call_after_note_saved(go)
+    except RuntimeError:  # window already closed
+        pass
 
 
 # ── browse ────────────────────────────────────────────────────────────────────
@@ -245,6 +282,7 @@ ACTIONS = [
     ("cloze_remove_all", [], cloze_remove_all),
     ("one_by_one", ["Ctrl+Shift+O"], one_by_one),
     ("duplicate", ["Ctrl+Shift+G"], duplicate),
+    ("look_below", ["Alt+F"], look_below.toggle_editor),
     ("browse_unsuspended", ["Ctrl+Shift+U"], None),  # Browse window, not the editor
 ]
 HANDLERS = {name: fn for name, _, fn in ACTIONS if fn}

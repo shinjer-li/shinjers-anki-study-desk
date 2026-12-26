@@ -10,6 +10,7 @@ shortcut on the Keyboard tab:
   Order) cards.
 - Copy card text: the card's main text with the clozes filled in, without
   Extra or the hints, ready to paste into a search.
+- Look below on/off and Next / Previous section: see look_below/core.py.
 
 Plus "Copy image" in the review screen's right-click menu. The page side is
 web/card/card_tools.js, loaded into the reviewer.
@@ -143,6 +144,10 @@ REVIEW_EXTRAS = [
     ("copy_image", ["p"], copy_image),
     ("copy_text", ["g"], copy_text),
     ("look_below", ["Alt+F"], look_below.toggle_review),
+    # Not Qt shortcuts: look_below/keys.py takes these keys on the answer side
+    # only, so they share their keys with whatever already has them.
+    ("look_next", ["Space", "Right"], None),
+    ("look_prev", ["Left"], None),
 ]
 
 

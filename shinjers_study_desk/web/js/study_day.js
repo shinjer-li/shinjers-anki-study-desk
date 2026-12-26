@@ -33,11 +33,34 @@
         return `<button class="${cls}" ${cmd(a.cmd)}>${esc(a.label)}</button>`;
       })
       .join("");
+    // "206 cards left today": the count is set large, the rest stays a sentence.
+    const m = /^([\d,]+) (.*)$/.exec(h.title || "");
+    const title = m ? `<span class="sd-big">${esc(m[1])}</span> ${esc(m[2])}` : esc(h.title);
     return `<header class="sd-head sd-${esc(h.state)}">
-      <div class="sd-titlerow"><h1>${esc(h.title)}</h1><span class="sd-when">${esc(d.now)}</span></div>
+      <h2 class="sd-title">${title}</h2>
       <p class="lede">${esc(h.lede)}</p>
+      ${h.state === "due" ? progress(d.today) : ""}
       ${acts ? `<div class="btnrow sd-acts">${acts}</div>` : ""}
     </header>`;
+  }
+
+  // New, reviews and done today as one bar, in that order.
+  function progress(t) {
+    if (!t) return "";
+    const parts = [["violet", t.new, "New"], ["blue", t.review, "Reviews"], ["green", t.done, "Done"]]
+      .filter(([, n]) => n > 0);
+    if (!parts.length) return "";
+    const bar = parts.map(([c, n]) => `<i style="--c:var(--c-${c});flex:${n}"></i>`).join("");
+    const key = parts.map(([c, n, l]) =>
+      `<span><i class="sw" style="--c:var(--c-${c})"></i>${l} <b class="num">${num(n)}</b></span>`).join("");
+    return `<div class="sd-today" aria-hidden="true">${bar}</div><div class="legend sd-today-key">${key}</div>`;
+  }
+
+  // A side pane's heading with its icon: grey, or in a colour (Freeze is blue).
+  function paneHead(title, iconName, hue, extra) {
+    const style = hue ? ` style="--hue:var(--c-${hue});--hue-bg:var(--c-${hue}-bg)"` : "";
+    return `<div class="sd-phead"><span class="chip-ic"${style}>${icon(iconName)}</span>` +
+      `<h2>${title}</h2>${extra || ""}</div>`;
   }
 
   function rangeText(rng, digits) {
@@ -66,7 +89,7 @@
         <th scope="col"><span class="sr">Unit</span></th><th scope="col">Your range</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>
-    <p class="sd-foot">Your range is the middle 80% of your study days over the last ${num(d.range_days || 30)} days. H or L marks a value outside it.</p>`;
+    <p class="sd-foot">Your range (<i class="sw" style="--c:var(--band-strong)"></i> green) is the middle 80% of your study days over the last ${num(d.range_days || 30)} days. H or L marks a value outside it.</p>`;
   }
 
   // Average cards a day over the days shown from tomorrow on (today holds the
@@ -87,9 +110,9 @@
       .join("");
     const hasAhead = (fc.ahead || []).some((v) => v > 0);
     const legend = [
-      `<span><i class="sw" style="--c:var(--cap-lav)"></i>Can be studied ahead</span>`,
-      `<span><i class="sw sd-sw-soft" style="--c:var(--cap-lav)"></i>Other due</span>`,
-      hasAhead ? `<span><i class="sw" style="--c:var(--cap-green)"></i>In ${esc(d.ahead_name || "Ahead deck")}</span>` : "",
+      `<span><i class="sw" style="--c:var(--series)"></i>Can be studied ahead</span>`,
+      `<span><i class="sw" style="--c:var(--series-soft)"></i>Other due</span>`,
+      hasAhead ? `<span><i class="sw" style="--c:var(--c-green)"></i>In ${esc(d.ahead_name || "Ahead deck")}</span>` : "",
       fc.range ? `<span><i class="sw" style="--c:var(--band-strong)"></i>Your range</span>` : "",
     ].join("");
     return `<section class="sd-sec" aria-label="Forecast">
@@ -197,7 +220,7 @@
     if (a.due_now) flags.push(`<p class="sd-warn"><span class="num">${num(a.due_now)}</span> of these ${a.due_now === 1 ? "is" : "are"} due today and won't count in your normal decks.</p>`);
     if (a.stale) flags.push(`<p class="sd-warn">Built on an earlier day. Cards you haven't studied still have their original due dates.</p>`);
     return `<section class="sd-block" aria-label="Ahead deck">
-      <h2>${esc(a.name)}</h2>
+      ${paneHead(esc(a.name), "layers")}
       <p class="meta">Created ${esc(a.created)}</p>
       <div class="sd-prog"><span class="sd-track" role="progressbar" aria-valuemin="0" aria-valuemax="${a.total}" aria-valuenow="${a.done}" aria-label="Ahead deck progress"><i style="width:${pct}%"></i></span></div>
       <p class="sd-progtext"><b class="num">${num(a.done)}</b> of <span class="num">${num(a.total)}</span> done · <span class="num">${num(a.left)}</span> left, about ${esc(a.minutes)}</p>
@@ -212,7 +235,7 @@
       .map((n) => `<option value="${n}"${n === Number(f.days) ? " selected" : ""}>${n} ${n === 1 ? "day" : "days"}</option>`)
       .join("");
     return `<section class="sd-block" aria-label="Study ahead">
-      <h2>Study ahead</h2>
+      ${paneHead("Study ahead", "layers")}
       <p class="hint">Pull upcoming reviews into ${esc(d.ahead_name || "an Ahead deck")} and study them today.</p>
       <div class="field"><label for="sd-days">Cards due in the next</label><select id="sd-days" class="sel">${opts}</select></div>
       <div class="field"><label for="sd-extra">Extra new cards</label><input id="sd-extra" class="numin num" type="number" min="0" max="500" step="1" value="${Number(f.extra) || 0}"></div>
@@ -225,7 +248,7 @@
     const buttons = `<div class="btnrow wrap"><button class="btn" ${cmd("freeze", "now")}>${icon("snow")}Freeze today</button><button class="btn" ${cmd("freeze", "tomorrow")}>From tomorrow</button></div>`;
     if (!items.length) {
       return `<section class="sd-block" aria-label="Freeze">
-      <h2>Freeze</h2>
+      ${paneHead("Freeze", "snow", "blue")}
       <p class="hint">Taking a break? Freezes <b>${esc(d.freeze_decks)}</b>: scheduled cards move back a day so nothing piles up.</p>
       ${buttons}
     </section>`;
@@ -239,7 +262,7 @@
     const more = d.freeze_decks
       ? `<p class="hint sd-more-freeze">Also freeze <b>${esc(d.freeze_decks)}</b>:</p>${buttons}` : "";
     return `<section class="sd-block sd-freeze-on" aria-label="Freeze">
-      <h2>Frozen</h2>
+      ${paneHead("Frozen", "snow", "blue")}
       <ul class="sd-frozen-list">${rows}</ul>${all}
       ${more}
     </section>`;
@@ -249,7 +272,7 @@
     const h = d.history || { entries: [], shown: 5 };
     const all = h.entries || [];
     if (!all.length) {
-      return `<section class="sd-block" aria-label="History"><h2>History</h2><p class="hint">Nothing yet. Study ahead and Freeze show up here, and can be undone.</p></section>`;
+      return `<section class="sd-block" aria-label="History">${paneHead("History", "clock", null)}<p class="hint">Nothing yet. Study ahead and Freeze show up here, and can be undone.</p></section>`;
     }
     const shown = h.shown || 5;
     const list = ui.histOpen ? all : all.slice(0, shown);
@@ -257,7 +280,9 @@
       const tag = e.undone ? `<span class="sd-tag">Undone</span>` : "";
       const undo = e.next ? `<button class="btn xs" ${cmd("undo")}>${icon("undo")}Undo</button>` : "";
       const note = e.note ? `<p class="sd-hnote">${esc(e.note)}</p>` : "";
-      return `<li class="${e.undone ? "undone" : ""}${e.next ? " next" : ""}">
+      // Freeze entries are blue, like the Freeze pane; the rest grey.
+      const c = /freeze|shift/.test(e.kind || "") ? "var(--c-blue)" : "var(--ink-3)";
+      return `<li class="${e.undone ? "undone" : ""}${e.next ? " next" : ""}" style="--c:${c}">
         <div class="sd-htop"><time>${esc(e.when)}</time>${tag}${undo}</div>
         <p class="sd-hlabel">${esc(e.label)}</p>${note}
       </li>`;
@@ -270,12 +295,9 @@
           <button class="btn xs primary" data-sd="clear-yes">Clear</button>
           <button class="btn xs" data-sd="clear-no">Cancel</button></span>`
       : `<button class="linkbtn muted" data-sd="clear">Clear</button>`;
-    return `<section class="sd-block" aria-label="History"><div class="sd-hhead"><h2>History</h2>${clear}</div><ol class="sd-hist">${items}</ol>${more}</section>`;
+    return `<section class="sd-block" aria-label="History">${paneHead("History", "clock", null, clear)}<ol class="sd-hist">${items}</ol>${more}</section>`;
   }
 
-  function decksLine(d) {
-    return `<p class="sd-decks">Decks: <span class="sd-deckname">${esc(d.decks)}</span> <button class="linkbtn" ${cmd("decks")}>Change</button></p>`;
-  }
 
   // ── events (bound once per section element) ──────────────────────────────
 
@@ -378,21 +400,24 @@
     if (!d) return;
     bind(el);
 
+    // Main and side with a draggable divider between them.
     el.innerHTML = `<div class="cols sd">
-      <div class="main sd-main">
+      <div class="sd-main">
         ${headline(d)}
         ${labTable(d)}
         ${forecastSection(d)}
         ${paceSection(d)}
       </div>
+      <div class="split" aria-label="Resize the side panel"><span class="grip"></span></div>
       <aside class="side sd-side" aria-label="Study ahead, Freeze and history">
         ${aheadBlock(d)}
         ${freezeBlock(d)}
         ${historyBlock(d)}
-        ${decksLine(d)}
       </aside>
     </div>`;
 
+    desk.setTop(TAB, desk.deckButton(d.decks, `${TAB}:decks:`), desk.topDate(d.now));
+    desk.split(el.querySelector(".sd"), "study_day", 70, 45, 80);
     drawForecast(el, d);
     drawPace(el, d);
   }

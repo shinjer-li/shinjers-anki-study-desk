@@ -66,15 +66,14 @@ DEFAULT_SETTINGS = {
     "decks": [],  # deck ids; a checked deck includes its subdecks; empty = all
     "days_ahead": 1,
     "extra_new": 0,
-    "banner": "full",  # status bar on the Decks screen: full / compact / off
+    "banner_on": True,  # the status bar on the Decks screen
+    "banner_tomorrow": True,  # add a row with tomorrow's cards and time to it
     "auto_finish": True,  # remove the Study Ahead deck once it's empty
     "new_day_cleanup": True,  # send unfinished Study Ahead cards home overnight
     "stay_on_top": False,
     "forecast_days": 14,
     "pace_days": 30,
 }
-
-BANNER_MODES = ("full", "compact", "off")
 
 
 # ── State and settings (stored in the collection, so they follow the profile) ─
@@ -127,10 +126,10 @@ def _freezes_in(col: Collection, raw: dict) -> list[dict]:
 def get_settings(col: Collection) -> dict:
     stored = col.get_config(SETTINGS_KEY, None) or {}
     settings = {**DEFAULT_SETTINGS, **stored}
-    # Older versions had an on/off "show_banner" setting.
-    if "banner" not in stored and stored.get("show_banner") is False:
-        settings["banner"] = "off"
-    settings.pop("show_banner", None)
+    # Older status bar settings. 1.6.0 dropped Compact and turned the bar back
+    # on for everyone once, so "banner" (full / compact / off) is just dropped.
+    for key in ("banner", "show_banner", "banner_style"):
+        settings.pop(key, None)
     return settings
 
 
@@ -259,20 +258,72 @@ def _new_roots(col: Collection, tree, deck_ids: list[int]) -> list:
     return nodes
 
 
-def new_per_day(col: Collection, deck_ids: list[int]) -> int:
-    """New cards a fresh day would bring, worked out the way Anki does: each
-    deck gives its own unseen cards plus what its subdecks give, capped by
-    its "New cards/day" limit."""
-    unseen = dict(col.db.all("select did, count() from cards where queue = 0 group by did"))
+def _day_limits(col: Collection, did: int) -> tuple[int, int]:
+    """A deck's (new, review) per-day limits on a day other than today: its
+    own "This deck" limits if set, else its preset's. ("Today only" limits
+    end tonight.)"""
+    deck = col.decks.get(did)
+    conf = col.decks.config_dict_for_deck_id(did)
+    new = deck.get("newLimit")
+    rev = deck.get("reviewLimit")
+    return (
+        conf["new"]["perDay"] if new is None else new,
+        conf["rev"]["perDay"] if rev is None else rev,
+    )
 
-    def give(node) -> int:
+
+def new_per_day(col: Collection, deck_ids: list[int], started_only: bool = True) -> int:
+    """New cards tomorrow brings, worked out the way Anki's scheduler does:
+    each deck gives its own unseen cards (buried ones come back overnight)
+    plus what its subdecks give, capped by its New cards/day limit and, unless
+    "New cards ignore review limit" is on, by what tomorrow's reviews leave of
+    its review limit.
+
+    started_only: decks where no card has ever been studied give nothing, so
+    a deck only counts once you've started it."""
+    today = col.sched.today
+    home = "(case when odid then odid else did end)"
+    unseen_sql = f"select did, count() from cards where type = 0 and queue in (0, -2, -3) and odid = 0"
+    ahead = ahead_deck_id(col)
+    if ahead and get_settings(col)["new_day_cleanup"]:
+        # Unfinished extra new cards go home overnight.
+        unseen_sql = (f"select {home}, count() from cards where type = 0 and queue in (0, -2, -3) "
+                      f"and (odid = 0 or did = {ahead})")
+    unseen = dict(col.db.all(unseen_sql + " group by 1"))
+    reviews = dict(col.db.all(
+        "select did, count() from cards where queue in (2, 3) and odid = 0 and due = ? group by did",
+        today + 1,
+    ))
+    started = set(col.db.list(f"select distinct {home} from cards where type != 0"))
+    cap_to_reviews = not col.get_config("newCardsIgnoreReviewLimit", False)
+
+    def give(node) -> tuple[int, int, bool]:
+        """(reviews, new cards, started) for a deck and its subdecks."""
         if node.filtered:
-            return 0
-        limit = col.decks.config_dict_for_deck_id(node.deck_id)["new"]["perDay"]
-        return min(limit, unseen.get(node.deck_id, 0) + sum(give(c) for c in node.children))
+            return 0, 0, False
+        kids = [give(c) for c in node.children]
+        did = node.deck_id
+        new_limit, rev_limit = _day_limits(col, did)
+        rev = min(rev_limit, reviews.get(did, 0) + sum(k[0] for k in kids))
+        new = min(new_limit, unseen.get(did, 0) + sum(k[1] for k in kids))
+        if cap_to_reviews:
+            new = min(new, max(0, rev_limit - rev))
+        begun = did in started or any(k[2] for k in kids)
+        if started_only and not begun:
+            new = 0
+        return rev, new, begun
 
     tree = col.sched.deck_due_tree()
-    return sum(give(n) for n in _new_roots(col, tree, deck_ids))
+    apply_parents = col.get_config("applyAllParentLimits", False)
+    total = 0
+    for node in _new_roots(col, tree, deck_ids):
+        new = give(node)[1]
+        if apply_parents and node.level > 1:
+            # Studying a subdeck: its parents' new limits apply too.
+            for parent in col.decks.parents(node.deck_id):
+                new = min(new, _day_limits(col, parent["id"])[0])
+        total += new
+    return total
 
 
 def new_left_today(col: Collection, deck_ids: list[int]) -> int:

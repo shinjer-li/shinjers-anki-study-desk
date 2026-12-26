@@ -4,17 +4,23 @@ overview, or everywhere. The bindings live in the add-on config under
 "keyboard" and are edited on the Keyboard tab (or in the config editor).
 
 Ported from Keybind Remapper; the conflict rules are in resolver.py.
+
+Our bindings win over other add-ons': they're added again after every other
+add-on has changed the list (Anki keeps the last one on a key), and stray
+shortcuts other add-ons put on the same key are turned off on that screen.
+Next / Previous section (Look below) aren't shortcuts; see look_below/keys.py.
 """
 
 import re
 from functools import partial
 
 from aqt import gui_hooks, mw
-from aqt.qt import QAction, QKeySequence, QShortcut
+from aqt.qt import QAction, QKeySequence, QShortcut, QTimer, QWidget
 from aqt.utils import tooltip
 
 from .. import prefs
 from ..look_below import core as look_below
+from ..look_below import keys as section_keys
 from . import card_editor, card_tools, smart_undo
 from .resolver import POLICIES, SWAP, parse_keys, resolve, translate_names
 
@@ -289,17 +295,22 @@ def default_bindings(state, shortcuts):
 def remap_state(state, shortcuts):
     """Return (new shortcut list, result, notes, errors) for one screen."""
     current, fns = current_bindings(state, shortcuts)
-    extras = STATE_EXTRAS.get(state, [])
+    every = STATE_EXTRAS.get(state, [])
+    extras = [e for e in every if e[0] not in look_below.SECTION_ACTIONS]
     for name, _, fn in extras:
         current[name] = []
         fns[name] = fn
     if state == "review" and "undo" in fns and config().get("smart_undo", True):
         fns["undo"] = smart_undo.undo
-    if state == "review" and "show_answer" in fns:
-        fns["show_answer"] = look_below.space_first(fns["show_answer"])
 
     actions = STATE_ACTIONS[state]
     wanted, errors = read_section(state)
+    # Next / Previous section share their keys with whatever has them (they only
+    # act on the answer side), so they stay out of the conflict rules.
+    layered = {}
+    for name, keys, _ in every:
+        if name in look_below.SECTION_ACTIONS:
+            layered[name] = wanted.pop(name) if name in wanted else [norm(k) for k in keys]
     known = {name for name, _, _ in actions}
     for name in [n for n in wanted if n in known and n not in current]:
         errors.append(f"'{name}' isn't available in your Anki version")
@@ -333,7 +344,19 @@ def remap_state(state, shortcuts):
             notes.pop(name, None)
     new_list = [(k, fns[name]) for name, keys in result.items() for k in keys]
     new_list += [(hangul_twin(k), fn) for k, fn in new_list if hangul_twin(k)]
+    holders = {k: name for name, keys in result.items() for k in keys}
+    for name, keys in layered.items():
+        result[name] = keys
+        for k in keys:
+            if k in holders:
+                notes[holders[k]] = (f"{k} still does this on the question side, and on cards "
+                                     "Look below doesn't step through")
     return new_list, result, notes, errors + name_errors + res_errors
+
+
+def layered_keys(result):
+    """{key: direction} for Next / Previous section, from a remap_state result."""
+    return {k: d for name, d in look_below.SECTION_ACTIONS.items() for k in result.get(name, [])}
 
 
 def on_state_shortcuts(state, shortcuts):
@@ -342,16 +365,67 @@ def on_state_shortcuts(state, shortcuts):
     app_wide.collect()
     new_list, result, notes, errors = remap_state(state, shortcuts)
     shortcuts[:] = new_list
+    final_lists[state] = list(new_list)
     last_reports[state] = (result, notes, errors)
-    screen_keys = {k for keys in result.values() for k in keys}
+    if state == "review":
+        section_keys.set_keys(layered_keys(result))
+    screen_keys = {k for name, keys in result.items() if name not in look_below.SECTION_ACTIONS
+                   for k in keys}
     app_wide.apply(shadow=screen_keys)
     shadow_menu_letters(screen_keys)
+    # After Anki has made the QShortcuts from the list.
+    QTimer.singleShot(0, lambda: mute_others(screen_keys))
 
 
 def on_state_did_change(new_state, old_state):
     if new_state not in STATE_ACTIONS:
         app_wide.apply()
         shadow_menu_letters(set())
+        unmute_others()
+
+
+# ── our keys win over other add-ons' ──────────────────────────────────────────
+
+final_lists = {}  # state -> the shortcut list we made for it
+
+
+def reassert(state):
+    """A legacy "<state>StateShortcuts" hook. Anki runs those after the new hooks
+    (ours included) and keeps the last entry on a key, so adding ours again
+    here beats any add-on that put its own shortcut on one of our keys."""
+
+    def again(shortcuts):
+        if state in final_lists:
+            shortcuts.extend(final_lists[state])
+
+    return again
+
+
+_muted = []  # other add-ons' QShortcuts we turned off on this screen
+
+
+def mute_others(keys):
+    """A QShortcut another add-on made itself (outside Anki's list) on one of this
+    screen's keys would make Qt fire neither. Turn it off while the screen shows."""
+    unmute_others()
+    ours = {id(sc) for sc in getattr(mw, "stateShortcuts", [])}
+    ours |= {id(h) for hs in app_wide.handles.values() for h in hs} | {id(sc) for sc in app_wide.extra}
+    for sc in mw.findChildren(QShortcut):
+        parent = sc.parent()
+        if (id(sc) in ours or not sc.isEnabled() or norm(sc.key()) not in keys
+                or not isinstance(parent, QWidget) or parent.window() is not mw):
+            continue
+        sc.setEnabled(False)
+        _muted.append(sc)
+
+
+def unmute_others():
+    for sc in _muted:
+        try:
+            sc.setEnabled(True)
+        except RuntimeError:  # its add-on deleted it
+            pass
+    _muted.clear()
 
 
 _menu_titles = {}  # menu -> its title with the & letter, while that letter is shadowed
@@ -383,7 +457,18 @@ def refresh_current_screen():
         mw.setStateShortcuts(screens[mw.state]._shortcutKeys())
 
 
+_reasserting = False
+
+
 def on_profile_open():
+    global _reasserting
+    if not _reasserting:
+        # Added now, after every add-on has loaded, so ours run last.
+        from anki.hooks import addHook
+
+        for state in STATE_ACTIONS:
+            addHook(f"{state}StateShortcuts", reassert(state))
+        _reasserting = True
     app_wide.collect()
     app_wide.recompute()
     problems = len(app_wide.errors) + sum(len(e) for e in preview_reports().values())
@@ -426,5 +511,6 @@ def setup():
     gui_hooks.state_shortcuts_will_change.append(on_state_shortcuts)
     gui_hooks.state_did_change.append(on_state_did_change)
     gui_hooks.profile_did_open.append(on_profile_open)
+    section_keys.install()
     card_tools.setup()
     card_editor.setup()

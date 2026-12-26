@@ -28,6 +28,7 @@ THEMES = {
     "plum": "Plum", "graphite": "Graphite", "paper": "Paper",
 }
 DEFAULT_THEME = "slate"
+ZOOM_MIN, ZOOM_MAX = 0.8, 1.5
 
 
 def _defaults() -> dict:
@@ -55,12 +56,29 @@ def appearance() -> dict:
     return {
         "mode": a["mode"] if a["mode"] in MODES else "auto",
         "theme": a["theme"] if a["theme"] in THEMES else DEFAULT_THEME,
+        "zoom": _zoom(a.get("zoom")),
     }
 
 
+def _zoom(value) -> float:
+    """The page zoom (Study Desk's own, on top of the size that follows the
+    window), 0.8 to 1.5; anything else is 1."""
+    try:
+        z = round(float(value), 2)
+    except (TypeError, ValueError):
+        return 1.0
+    return z if ZOOM_MIN <= z <= ZOOM_MAX else 1.0
+
+
 def set_appearance(key: str, value: str) -> bool:
-    allowed = {"mode": MODES, "theme": THEMES}
-    if value not in allowed.get(key, ()):
+    if key == "zoom":
+        try:
+            value = round(float(value), 2)
+        except ValueError:
+            return False
+        if not ZOOM_MIN <= value <= ZOOM_MAX:
+            return False
+    elif value not in {"mode": MODES, "theme": THEMES}.get(key, ()):
         return False
     cfg = get()
     cfg["appearance"][key] = value

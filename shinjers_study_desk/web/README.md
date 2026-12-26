@@ -3,13 +3,13 @@
 `window.py` loads `index.html` with Anki's `stdHtml`, then every file in
 `css/` and `js/` listed in `window.ASSETS` (in order). Scripts run before the
 body exists, so nothing touches the DOM until `DOMContentLoaded`.
-No network: no fonts, no CDNs, no images. Icons are inline SVG from `js/icons.js`.
+No network: no web fonts or CDNs (Inter is bundled in `fonts/`), no images. Icons are inline SVG from `js/icons.js`.
 
 ## Files
 
 | file | owns |
 |---|---|
-| css/tokens.css | every color, font and shadow token; light/dark; the 4 themes |
+| css/tokens.css | every color, font and shadow token; light/dark; the 11 themes (accent only) |
 | css/base.css   | shell (rail, content), shared components |
 | css/<tab>.css  | only that tab's layout, scoped under `#tab-<id>` |
 | js/icons.js    | `desk.icon(name)` → SVG string |

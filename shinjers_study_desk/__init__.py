@@ -16,6 +16,7 @@ Layout:
   look_below/    the Look below tag, its signal on the answer, and its tab
   settings/      the Settings tab
   about/         the About tab (version, quick start, help links)
+  whats_new/     the popup shown once after an update, from CHANGELOG.md
   web/           the page: index.html, css/, js/
 """
 
@@ -34,9 +35,10 @@ from .settings.tab import SettingsTab
 from .study_day import upkeep
 from .study_day.tab import StudyDayTab
 from .trouble.tab import TroubleTab
+from .whats_new import dialog as whats_new
 
 # The rail shows tabs in this order (Settings is pinned to the bottom).
-TABS = [StudyDayTab(), TroubleTab(), KeyboardTab(), LookBelowTab(), AboutTab(), SettingsTab()]
+TABS = [StudyDayTab(), TroubleTab(), LookBelowTab(), KeyboardTab(), AboutTab(), SettingsTab()]
 
 
 def add_toolbar_link(links: list[str], toolbar) -> None:
@@ -55,12 +57,13 @@ def add_toolbar_link(links: list[str], toolbar) -> None:
 
 # Migrate first, so the old add-ons' shortcuts are in place before they're applied.
 gui_hooks.profile_did_open.append(prefs.migrate)
+gui_hooks.profile_did_open.append(whats_new.on_profile_open)
 window.setup(TABS)
 upkeep.setup()
 remap.setup()
 look_below_core.setup()
 
-mw.addonManager.setWebExports(__name__, r"web/.*\.(css|js|png)")
+mw.addonManager.setWebExports(__name__, r"web/.*\.(css|js|png|woff2)")
 gui_hooks.top_toolbar_did_init_links.append(add_toolbar_link)
 
 action = QAction("Shinjer's Study Desk…", mw)

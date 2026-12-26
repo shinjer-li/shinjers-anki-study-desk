@@ -13,7 +13,9 @@ import zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIST = os.path.join(HERE, "dist")
 SKIP_DIRS = {"__pycache__", "dist"}
-SKIP_FILES = ["test_*.py", "*.pyc", "history-*.json", "*.tmp", "meta.json", ".*"]
+# Files from addons/ that also ship inside an add-on, at its top level.
+EXTRA_FILES = {"shinjers_study_desk": ["CHANGELOG.md"]}  # read by whats_new/core.py
+SKIP_FILES = ["test_*.py", "CLAUDE.md", "*.pyc", "history-*.json", "*.tmp", "meta.json", ".*"]
 
 
 def addons() -> list[str]:
@@ -35,6 +37,8 @@ def build(name: str) -> str:
                     continue
                 path = os.path.join(root, f)
                 z.write(path, os.path.relpath(path, src))
+        for f in EXTRA_FILES.get(name, []):
+            z.write(os.path.join(HERE, f), f)
     return out
 
 

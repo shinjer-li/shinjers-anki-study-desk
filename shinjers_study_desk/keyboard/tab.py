@@ -11,6 +11,7 @@ import re
 from aqt import mw
 
 from .. import prefs, window
+from ..look_below import core as look_below
 from ..tab import Tab
 from . import card_editor, remap
 from .resolver import DELETE, POLICIES, SPARE, SWAP
@@ -18,8 +19,8 @@ from .resolver import DELETE, POLICIES, SPARE, SWAP
 SCOPES = [
     ("review", "Review", "While studying cards."),
     ("overview", "Deck overview", "The screen with a deck's Study Now button."),
-    ("global", "Everywhere", "Work on every screen, unless a screen uses the same key."),
     ("editor", "Making cards", "In the Add, Edit and Browse windows. Ctrl+Z undoes cloze changes."),
+    ("global", "Everywhere", "Work on every screen, unless a screen uses the same key."),
 ]
 
 POLICY_LABELS = {SWAP: "Swap keys", SPARE: "Give it a spare key", DELETE: "Unbind it"}
@@ -50,7 +51,8 @@ LABELS = {
     "hint_next": "Open next hint", "hint_all": "Open all hints",
     "shuffle_occlusion": "Shuffle occlusion order",
     "copy_image": "Copy image", "copy_text": "Copy card text",
-    "look_below": "Look below on/off",
+    "look_below": "Look below on/off", "look_next": "Next section (Look below)",
+    "look_prev": "Previous section (Look below)",
     "cloze_new": "New cloze", "cloze_same": "Same cloze number",
     "cloze_remove": "Remove cloze", "cloze_remove_all": "Remove all clozes in the field",
     "one_by_one": "One by one on/off", "duplicate": "Duplicate note",
@@ -74,7 +76,7 @@ EDITOR_NOTES = {
 # goes in the last group.
 GROUPS = {
     "review": [
-        ("Answer", ["again", "hard", "good", "easy", "show_answer", "undo"]),
+        ("Answer", ["again", "hard", "good", "easy", "show_answer", "look_next", "look_prev", "undo"]),
         ("Card", ["mark", "look_below", *[f"flag_{i}" for i in range(1, 8)], "suspend_card",
                   "suspend_note", "bury_card", "bury_note", "edit", "forget",
                   "set_due_date", "create_copy", "delete_note"]),
@@ -153,6 +155,8 @@ class KeyboardTab(Tab):
                     "changed": name in configured
                     or (name.startswith("key:") and name[4:] in configured),
                     "smart": scope == "review" and name == "undo" and cfg.get("smart_undo", True),
+                    # Shares its keys (answer side only), so picking one never clashes.
+                    "shared": scope == "review" and name in look_below.SECTION_ACTIONS,
                 })
             scopes.append({"id": scope, "title": title, "hint": hint,
                            "groups": _group(scope, rows), "errors": errors})
@@ -193,8 +197,15 @@ class KeyboardTab(Tab):
         _, result, _, _ = self._states()[scope]
         section = cfg.setdefault(scope, {})
         old = result.get(name, [])
-        section[name] = [key]
-        holder = next((n for n, ks in result.items() if key in ks and n != name), None)
+        # "add": keep the keys it has and add this one.
+        if arg.get("add"):
+            section[name] = old + [key] if key not in old else old
+            old = []  # nothing freed for a swap
+        else:
+            section[name] = [key]
+        shared = look_below.SECTION_ACTIONS if scope == "review" else {}
+        holder = None if name in shared else next(
+            (n for n, ks in result.items() if key in ks and n != name and n not in shared), None)
         if holder:
             how = arg.get("resolve") if arg.get("resolve") in POLICIES else remap.policy()
             # The holder only loses this key; any other keys it has stay.
@@ -274,4 +285,5 @@ def changed() -> None:
     editor): rebind, and redraw whatever shows it."""
     remap.apply_config()
     window.rerender("keyboard")
+    window.rerender("look_below")
     window.rerender("settings")

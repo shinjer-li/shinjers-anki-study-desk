@@ -1,12 +1,17 @@
 {
     "appearance": {
-        "mode": "auto",
-        "theme": "slate"
+        "mode": "light",
+        "theme": "slate",
+        "zoom": 1
     },
     "window": {
         "on_top": false
     },
     "toolbar_link": true,
+    "whats_new": {
+        "on": true,
+        "seen": ""
+    },
     "keyboard": {
         "review": {},
         "overview": {},
@@ -32,6 +37,15 @@
     "look_below": {
         "enabled": true,
         "space": true,
+        "scope": "all",
+        "tabs_off": [],
+        "lines": 0,
+        "skip_title": false,
+        "mark": "draw",
+        "mark_when": "first",
+        "mark_color": "#1e88e5",
+        "show_where": true,
+        "close_on_return": false,
         "style": "tab",
         "color": "#e53935",
         "label": "↓ notes",

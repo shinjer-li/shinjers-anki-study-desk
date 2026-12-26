@@ -9,13 +9,14 @@
   let scope = null;          // selected scope id
   let filter = "";
   let filterFocus = null;    // [selStart, selEnd] when the filter had focus
-  let capture = null;        // {scope, name} while waiting for a key
-  let conflict = null;       // {scope, name, key, holder, holderLabel, resolve}
+  let capture = null;        // {scope, name, add} while waiting for a key (add: keep the old keys)
+  let conflict = null;       // {scope, name, key, add, holder, holderLabel, resolve}
   let confirmReset = false;
   let lastEl = null;
 
   const POLICY_HINTS = {
-    swap: (who, old) => old ? `${who} gets ${kbd(old)}` : `${who} gets this row's old key`,
+    swap: (who, old, add) => add ? `${who} gets an unused key`
+      : old ? `${who} gets ${kbd(old)}` : `${who} gets this row's old key`,
     spare: (who) => `${who} gets an unused key`,
     delete: (who) => `${who} has no key`,
   };
@@ -51,7 +52,7 @@
     const who = esc(c.holderLabel);
     const choices = (data.policies || []).map(([p, label]) => {
       const on = p === c.resolve;
-      const hint = POLICY_HINTS[p] ? POLICY_HINTS[p](who, oldKey) : "";
+      const hint = POLICY_HINTS[p] ? POLICY_HINTS[p](who, oldKey, c.add) : "";
       return `<label class="kb-choice${on ? " on" : ""}">
         <input type="radio" name="kb-resolve" value="${esc(p)}"${on ? " checked" : ""}>
         <span><b>${esc(label)}</b>${hint ? `<small>${hint}</small>` : ""}</span>
@@ -74,7 +75,8 @@
     if (clashing) {
       keys = `<kbd class="pending">${esc(conflict.key)}</kbd>`;
     } else if (editing) {
-      keys = `<span class="kb-listen">Press a key… <span>Esc to cancel</span></span>`;
+      const listen = `<span class="kb-listen">Press a key… <span>Esc to cancel</span></span>`;
+      keys = capture.add ? row.keys.map(kbd).join("") + listen : listen;
     } else if (row.keys.length) {
       keys = row.keys.map((k) => `<kbd${holder && same(k, conflict.key) ? ` class="hit"` : ""}>${esc(k)}</kbd>`).join("");
     } else {
@@ -86,6 +88,7 @@
     const actions = busy ? "" : `
       ${row.changed ? `<button type="button" class="linkbtn muted" data-act="reset">Reset</button>` : ""}
       ${row.keys.length ? `<button type="button" class="linkbtn muted" data-act="clear">Clear</button>` : ""}
+      ${row.keys.length ? `<button type="button" class="linkbtn" data-act="add" title="Add another key">Add</button>` : ""}
       <button type="button" class="linkbtn" data-act="change">Change</button>`;
     const tr = `<tr class="kb-row${busy ? " editing" : ""}${row.changed ? " changed" : ""}" data-name="${esc(row.name)}">
       <th scope="row"><span class="kb-label">${esc(row.label)}</span>${row.smart ? `<span class="kb-badge" title="With the answer showing, undo flips back to the question">smart</span>` : ""}
@@ -100,7 +103,7 @@
     lastEl = el;
     data = data || {};
     const sc = currentScope(data);
-    if (!sc) { el.innerHTML = `<h1>Keyboard</h1>`; return; }
+    if (!sc) { el.innerHTML = ""; return; }
     scope = sc.id;
     if (capture && capture.scope !== sc.id) capture = null;
     if (conflict && conflict.scope !== sc.id) conflict = null;
@@ -127,8 +130,7 @@
     }).join("");
 
     el.innerHTML = `
-      <div class="headrow kb-head">
-        <h1>Keyboard</h1>
+      <div class="kb-head">
         <span class="seg" role="radiogroup" aria-label="Screen">${seg}</span>
       </div>
       <p class="kb-hint">${esc(sc.hint)}</p>
@@ -182,6 +184,7 @@
     if (e.metaKey) mods.push("Meta");
     return [...mods, base].join("+");
   }
+  desk.qtKey = qtKey;  // the Look below tab picks its key the same way
 
   function onKey(e) {
     if (!capture && !conflict) return;
@@ -202,16 +205,18 @@
     const rows = allRows(sc);
     const me = rows.find((r) => r.name === target.name);
     if (me && me.keys.some((k) => same(k, key))) { rerender(); return; }
-    const holder = rows.find((r) => r.name !== target.name && r.keys.some((k) => same(k, key)));
+    // Next / Previous section share keys (answer side only), so they never clash.
+    const holder = me && me.shared ? null
+      : rows.find((r) => r.name !== target.name && !r.shared && r.keys.some((k) => same(k, key)));
     if (holder) {
-      conflict = { scope: target.scope, name: target.name, key, holder: holder.name,
+      conflict = { scope: target.scope, name: target.name, key, add: target.add, holder: holder.name,
                    holderLabel: holder.label, resolve: data.policy };
       rerender();
       const apply = lastEl.querySelector('[data-act="apply"]');
       if (apply) apply.focus();
     } else {
       rerender();
-      desk.send("keyboard", "bind", { scope: target.scope, name: target.name, key });
+      desk.send("keyboard", "bind", { scope: target.scope, name: target.name, key, add: !!target.add });
     }
   }
 
@@ -235,8 +240,8 @@
       const act = btn.dataset.act;
       const tr = btn.closest("[data-name]");
       const name = tr && tr.dataset.name;
-      if (act === "change") {
-        capture = { scope, name };
+      if (act === "change" || act === "add") {
+        capture = { scope, name, add: act === "add" };
         conflict = null;
         filterFocus = null;
         rerender();
@@ -248,7 +253,7 @@
         const c = conflict;
         conflict = null;
         rerender();
-        desk.send("keyboard", "bind", { scope: c.scope, name: c.name, key: c.key, resolve: c.resolve });
+        desk.send("keyboard", "bind", { scope: c.scope, name: c.name, key: c.key, add: !!c.add, resolve: c.resolve });
       } else if (act === "cancel") {
         conflict = null;
         rerender();

@@ -1,4 +1,5 @@
-/* Shinjer's Study Desk "Look below" signal (web/card/look_below.js). */
+/* Shinjer's Study Desk "Look below" (web/card/look_below.js): the signal, the
+   "which section" pill and the arrival marks. */
 .sd-lb {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 2147483000;
   pointer-events: none; opacity: 0; visibility: hidden;
@@ -32,4 +33,102 @@
   background: var(--sd-lb); color: var(--sd-lb-ink); box-shadow: 0 1px 5px rgba(0, 0, 0, .3);
 }
 
-@media (prefers-reduced-motion: reduce) { .sd-lb, .sd-lb.on { transition: none; } }
+/* Which section you're on ("First Aid · 2/5"), bottom left. */
+.sd-sec-pill {
+  position: fixed; bottom: 10px; left: 12px; z-index: 2147483000; pointer-events: none;
+  font: 600 12px/1 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .01em;
+  padding: 6px 10px; border-radius: 999px; background: rgba(20, 22, 28, .82); color: #fff;
+  opacity: 0; transform: translateY(4px); transition: opacity .18s ease-out, transform .18s ease-out;
+}
+.sd-sec-pill.on { opacity: 1; transform: none; }
+
+/* Arrival marks. look_below.js sizes .sd-arrive to the words (all lines for draw/glow, the first
+   line for the rest); each style draws with ::before/::after and animates transform/opacity only. */
+.sd-arrive {
+  --sd-arrive: #1e88e5;
+  position: absolute; z-index: 2147482000; pointer-events: none;
+  animation: sd-arrive-life 1.6s linear forwards;
+}
+@keyframes sd-arrive-life { 0%, 99% { visibility: visible; } 100% { visibility: hidden; } }
+.sd-arrive::before, .sd-arrive::after { content: ""; position: absolute; }
+
+/* Draw: a bar draws down beside the text, then fades. */
+.sd-arrive-draw::before {
+  left: -14px; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: var(--sd-arrive);
+  transform-origin: top; animation: sd-draw 1.6s cubic-bezier(.2, .8, .2, 1) forwards;
+}
+@keyframes sd-draw {
+  0% { transform: scaleY(0); opacity: 1; }
+  22% { transform: scaleY(1); opacity: 1; }
+  60% { transform: scaleY(1); opacity: 1; }
+  100% { transform: scaleY(1); opacity: 0; }
+}
+
+/* Sweep: a highlighter pass over the first line. */
+.sd-arrive-sweep::before {
+  inset: -1px -6px; border-radius: 4px; background: color-mix(in srgb, var(--sd-arrive) 22%, transparent);
+  transform-origin: left; animation: sd-sweep 1.6s cubic-bezier(.3, .7, .2, 1) forwards;
+}
+@keyframes sd-sweep {
+  0% { transform: scaleX(0); opacity: 1; }
+  28% { transform: scaleX(1); opacity: 1; }
+  62% { opacity: 1; }
+  100% { transform: scaleX(1); opacity: 0; }
+}
+
+/* Pointer: a small arrow slides in at the start of the first line and nudges twice. */
+.sd-arrive-pointer::before {
+  left: -22px; top: 50%; width: 0; height: 0; margin-top: -7px;
+  border-style: solid; border-width: 7px 0 7px 11px; border-color: transparent transparent transparent var(--sd-arrive);
+  animation: sd-pointer 1.6s ease-out forwards;
+}
+@keyframes sd-pointer {
+  0% { transform: translateX(-14px); opacity: 0; }
+  16% { transform: translateX(0); opacity: 1; }
+  28% { transform: translateX(-5px); }
+  40% { transform: translateX(0); }
+  52% { transform: translateX(-5px); }
+  64% { transform: translateX(0); opacity: 1; }
+  100% { transform: translateX(0); opacity: 0; }
+}
+
+/* Glow: the bar with a soft wash that spreads from it into the text. */
+.sd-arrive-glow::before {
+  left: -14px; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: var(--sd-arrive);
+  animation: sd-glow-bar 1.6s ease-out forwards;
+}
+.sd-arrive-glow::after {
+  left: -12px; top: 0; bottom: 0; width: 72px;
+  background: linear-gradient(to right, color-mix(in srgb, var(--sd-arrive) 26%, transparent), transparent);
+  transform-origin: left; animation: sd-glow-wash 1.6s ease-out forwards;
+}
+@keyframes sd-glow-bar { 0% { opacity: 0; } 10%, 60% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes sd-glow-wash {
+  0% { transform: scaleX(.2); opacity: 0; }
+  25% { transform: scaleX(1); opacity: 1; }
+  55% { opacity: 1; }
+  100% { transform: scaleX(1); opacity: 0; }
+}
+
+/* Underline: a line grows under the first line, left to right. */
+.sd-arrive-underline::before {
+  left: 0; right: 0; bottom: 0; height: 2px; border-radius: 2px; background: var(--sd-arrive);
+  transform-origin: left; animation: sd-sweep 1.6s cubic-bezier(.3, .7, .2, 1) forwards;
+}
+
+/* Ring: a soft outline settles around the first line. */
+.sd-arrive-ring::before {
+  inset: -3px -9px; border-radius: 8px; border: 2px solid var(--sd-arrive);
+  animation: sd-ring 1.6s cubic-bezier(.2, .8, .2, 1) forwards;
+}
+@keyframes sd-ring {
+  0% { transform: scale(1.08); opacity: 0; }
+  20% { transform: scale(1); opacity: 1; }
+  60% { opacity: 1; }
+  100% { transform: scale(1); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sd-lb, .sd-lb.on, .sd-sec-pill { transition: none; }
+  .sd-arrive::before, .sd-arrive::after { animation-name: sd-glow-bar; transform: none; }
+}

@@ -41,7 +41,7 @@ def setup(tabs: list[Tab]) -> None:
     _tabs[:] = tabs
 
 
-def _is_dark(look: dict) -> bool:
+def is_dark(look: dict) -> bool:
     return look["mode"] == "dark" or (look["mode"] == "auto" and theme_manager.night_mode)
 
 
@@ -50,12 +50,15 @@ def theme_color(look: dict, token: str) -> str | None:
     from web/css/tokens.css, for painting Qt before the page has loaded."""
     with open(os.path.join(WEB_DIR, "css", "tokens.css"), encoding="utf-8") as f:
         css = f.read()
-    sel = re.escape(f'[data-theme="{look["theme"]}"]')
-    if _is_dark(look):
-        sel += re.escape('[data-dark="1"]')
-    block = re.search(sel + r"\s*\{([^}]*)\}", css)
-    value = block and re.search(re.escape(token) + r":\s*(#[0-9a-fA-F]{3,8})", block.group(1))
-    return value.group(1) if value else None
+    dark = re.escape('[data-dark="1"]') if is_dark(look) else ""
+    # A theme sets only its accent; the neutrals (like --ground) are shared,
+    # so fall back from the theme's block to the plain light/dark one.
+    for sel in (re.escape(f'[data-theme="{look["theme"]}"]') + dark, dark or ":root"):
+        block = re.search(r"(?:^|\n)" + sel + r"\s*\{([^}]*)\}", css)
+        value = block and re.search(re.escape(token) + r":\s*(#[0-9a-fA-F]{3,8})", block.group(1))
+        if value:
+            return value.group(1)
+    return None
 
 
 def tabs() -> list[Tab]:
@@ -107,12 +110,13 @@ class DeskWindow(QWidget):
         # view in the theme's background, so opening doesn't flash Anki's grey
         # or the fallback colors.
         look = prefs.appearance()
-        dark = _is_dark(look)
+        dark = is_dark(look)
         self._paint_background()
         head = (
             "<script>document.documentElement.setAttribute('data-theme', "
             f"{json.dumps(look['theme'])});document.documentElement.setAttribute("
-            f"'data-dark', '{1 if dark else 0}');</script>"
+            f"'data-dark', '{1 if dark else 0}');document.documentElement.style.setProperty("
+            f"'--zoom', '{look['zoom']}');</script>"
         )
         self.web.stdHtml(
             body,
@@ -266,6 +270,18 @@ def open_desk(tab_id: str | None = None) -> None:
     _window.show()
     _window.raise_()
     _window.activateWindow()
+
+
+def open_settings(section: str) -> None:
+    """Show the Settings tab scrolled to the section with this "id"."""
+    t = tab("settings")
+    if t is None:
+        return
+    t.reveal = section
+    was_showing = _window is not None and _window.active == t.id
+    open_desk(t.id)
+    if was_showing:  # show_tab doesn't redraw the tab that's already showing
+        _window.render()
 
 
 def current() -> DeskWindow | None:

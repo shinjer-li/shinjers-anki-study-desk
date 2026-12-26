@@ -30,13 +30,15 @@ class Signal:
     def emit(s): [f() if callable(f) else f.emit() for f in s.slots]
 class QShortcut:
     def __init__(s, key, parent):
-        s._k = QKeySequence(key); s.enabled = True; s.activated = Signal()
+        s._k = QKeySequence(key); s.enabled = True; s.activated = Signal(); s._parent = parent
         parent._children.append(s)
     def key(s): return s._k
     def setKey(s, k): s._k = QKeySequence(k)
     def setEnabled(s, e): s.enabled = e
     def setAutoRepeat(s, v): pass
     def setParent(s, p): mw._children.remove(s) if s in mw._children else None
+    def parent(s): return s._parent
+    def isEnabled(s): return s.enabled
     def deleteLater(s): pass
 class QAction:
     def __init__(s, text="", parent=None, keys=()): s._keys = [QKeySequence(k) for k in keys]; s.triggered = Signal()
@@ -58,13 +60,27 @@ class MW:
         s.form.actionEmptyCards = QAction(); s.form.menuTools = types.SimpleNamespace(addAction=lambda a: None)
         s.addonManager = types.SimpleNamespace(getConfig=lambda n: {"keyboard": CONFIG}, writeConfig=lambda n, c: None)
     def children(s): return list(s._children)
+    def findChildren(s, cls): return [c for c in s._children if isinstance(c, cls)] + s.web._children
 mw = MW()
 for k in ["Ctrl+:", "d", "s", "a", "b", "t", "Shift+t", "y"]:
     QShortcut(k, mw)
 
 aqt = types.ModuleType("aqt"); aqt.gui_hooks = hooks; aqt.mw = mw
 aqt_qt = types.ModuleType("aqt.qt"); aqt_qt.QAction = QAction; aqt_qt.QKeySequence = QKeySequence; aqt_qt.QShortcut = QShortcut
-aqt_qt.QGuiApplication = aqt_qt.QImage = aqt_qt.Qt = aqt_qt.QUrl = object
+aqt_qt.QGuiApplication = aqt_qt.QImage = aqt_qt.QUrl = aqt_qt.QKeyCombination = aqt_qt.QKeyEvent = object
+aqt_qt.QEvent = types.SimpleNamespace(Type=types.SimpleNamespace(ShortcutOverride=1, KeyPress=2))
+aqt_qt.Qt = types.SimpleNamespace(KeyboardModifier=types.SimpleNamespace(
+    ShiftModifier=1, ControlModifier=2, AltModifier=4, MetaModifier=8))
+class QObject:
+    def __init__(s): pass
+class QWidget(QObject):
+    def window(s): return mw
+aqt_qt.QObject, aqt_qt.QWidget = QObject, QWidget
+mw.web = QWidget(); mw.web._children = []
+filters = []
+aqt_qt.QApplication = types.SimpleNamespace(instance=lambda: types.SimpleNamespace(installEventFilter=filters.append))
+timers = []
+aqt_qt.QTimer = types.SimpleNamespace(singleShot=lambda ms, fn: timers.append(fn))
 aqt_utils = types.ModuleType("aqt.utils"); aqt_utils.showText = lambda *a, **k: print(a[0]); aqt_utils.tooltip = lambda *a, **k: print("TOOLTIP:", a[0])
 aqt.dialogs = types.SimpleNamespace(_dialogs={})
 aqt_ops = types.ModuleType("aqt.operations"); aqt_ops.CollectionOp = object
@@ -104,6 +120,10 @@ class Overview:
     def _shortcutKeys(s): return [("o", lambda: None), ("u", lambda: None)]
 mw.reviewer, mw.overview = Reviewer(), Overview()
 
+SHARED = "Space still does this"  # the note Show answer gets while Next section has Space
+def quiet(notes):
+    return {k: v for k, v in notes.items() if not (k == "show_answer" and v.startswith(SHARED))}
+
 def run(cfg, state="review"):
     CONFIG.clear(); CONFIG.update(cfg)
     kbr.app_wide.recompute()
@@ -119,7 +139,7 @@ def check(label, cond):
 
 # 1. Defaults in config -> no change
 r, n, e = run({"review": {"again": "1", "hard": "2", "good": "3", "easy": "4", "suspend_card": "@", "undo": "u", "mark": "*"}})
-check("defaults change nothing", not n and not e and r["again"] == ["1"] and r["undo"] == ["U"])
+check("defaults change nothing", not quiet(n) and not e and r["again"] == ["1"] and r["undo"] == ["U"])
 
 # 2. Swap: again->m displaces more_menu to 1
 r, n, e = run({"review": {"again": "m"}})
@@ -182,7 +202,7 @@ ct = kbr.card_tools
 r, n, e = run({})
 check("extras get their default keys", r["reveal_next"] == ["C"] and r["reveal_all"] == ["V"]
       and r["copy_text"] == ["G"] and r["copy_image"] == ["P"] and r["hint_next"] == []) or print(r)
-check("defaults leave no notes", not n and not e) or print(n, e)
+check("defaults leave no notes", not quiet(n) and not e) or print(n, e)
 def replay_voice(): pass
 replay_voice.__name__ = "onReplayRecorded"
 with_v = list(mw.reviewer._shortcutKeys()) + [("v", replay_voice)]
@@ -273,5 +293,88 @@ check("other screens get &File back", file_menu.t == "&File")
 review_keys = kbr.remap_state("review", Reviewer()._shortcutKeys())[1]
 check("Look below on/off starts on Alt+F", review_keys.get("look_below") == ["Alt+F"])
 
+
+# ---- Next / Previous section share their keys: Space, Right, Left stay with their old owners ----
+CONFIG.clear()
+new, result, notes, _ = kbr.remap_state("review", Reviewer()._shortcutKeys())
+check("Next section starts on Space and Right", result.get("look_next") == ["Space", "Right"])
+check("Previous section starts on Left", result.get("look_prev") == ["Left"])
+check("Show answer keeps Space", "Space" in result["show_answer"] and ("Space", None) not in new
+      and any(k == "Space" and getattr(f, "__name__", "") == "onEnterKey" for k, f in new))
+check("Show answer says Space is shared", notes.get("show_answer", "").startswith(SHARED))
+check("section keys aren't Qt shortcuts", not any(k in ("Right", "Left") for k, _ in new))
+check("filter keys", kbr.layered_keys(result) == {"Space": 1, "Right": 1, "Left": -1})
+CONFIG.update({"review": {"show_answer": ["Space", "Return"]}})
+new, result, notes, _ = kbr.remap_state("review", Reviewer()._shortcutKeys())
+check("a saved Space on Show answer doesn't take it from Next section",
+      result["look_next"] == ["Space", "Right"] and result["show_answer"] == ["Space", "Return"])
+CONFIG.update({"review": {"look_next": ["J"]}})
+new, result, notes, _ = kbr.remap_state("review", Reviewer()._shortcutKeys())
+check("Next section on J leaves the other add-on's J alone", result["look_next"] == ["J"]
+      and result.get("key:J") == ["J"] and "show_answer" not in notes)
+CONFIG.clear()
+
+# ---- the answer-side filter gets the keys when reviewing ----
+kbr.on_state_shortcuts("review", Reviewer()._shortcutKeys())
+check("filter installed", filters and filters[0] is kbr.section_keys.section_keys)
+check("filter has the review screen's section keys",
+      kbr.section_keys.section_keys.keys == {"Space": 1, "Right": 1, "Left": -1})
+
+# ---- the filter: only on the answer side of a covered card, and only in the main window ----
+sk = kbr.section_keys
+class Ev:
+    def __init__(s, kind, k, rep=False): s.kind, s.k, s.rep, s.accepted = kind, k, rep, False
+    def type(s): return s.kind
+    def accept(s): s.accepted = True
+    def isAutoRepeat(s): return s.rep
+stepped, covers, active = [], [True], [mw]
+sk.pressed = lambda e: e.k
+sk.QApplication = types.SimpleNamespace(activeWindow=lambda: active[0])
+sk.core.covers_answer = lambda: covers[0]
+sk.core.step = stepped.append
+f = sk.section_keys.eventFilter
+over = Ev(1, "Space")
+check("answer side: Space override is taken", f(None, over) is True and over.accepted)
+check("answer side: Space press steps", f(None, Ev(2, "Space")) is True and stepped == [1])
+f(None, Ev(2, "Left")); f(None, Ev(2, "Right", rep=True))
+check("Left goes back, held keys don't repeat", stepped == [1, -1])
+covers[0] = False
+check("question side / other cards: key goes on to Anki", f(None, Ev(1, "Space")) is False)
+covers[0] = True; active[0] = object()
+check("other windows: key goes on", f(None, Ev(1, "Space")) is False)
+active[0] = mw
+check("other keys go on", f(None, Ev(1, "K")) is False)
+
+# ---- our keys win over other add-ons' ----
+sl = Reviewer()._shortcutKeys(); kbr.on_state_shortcuts("review", sl)
+theirs = lambda: "theirs"
+sl.append(("c", theirs))                 # another add-on, hooked in after us
+kbr.reassert("review")(sl)
+last = {}
+for k, f in sl: last[QKeySequence(k).toString()] = f   # Anki keeps the last one on a key
+check("our C wins over a later add-on's", last["C"] is not theirs)
+stray = QShortcut("c", mw.web)           # an add-on's own QShortcut in the main window
+other = QShortcut("k", mw.web)
+timers.clear(); kbr.on_state_shortcuts("review", Reviewer()._shortcutKeys())
+for fn in timers: fn()
+check("a stray shortcut on our key is off while reviewing", stray.enabled is False and other.enabled is True)
+kbr.on_state_did_change("deckBrowser", "review")
+check("and back on elsewhere", stray.enabled is True)
+mw.web._children.clear()
+
+# ---- Keyboard tab: add a second key; section keys never clash ----
+sys.modules["shinjers_study_desk.window"] = types.ModuleType("shinjers_study_desk.window")
+pkg.window = sys.modules["shinjers_study_desk.window"]
+mw.reviewer = Reviewer()
+ktab = importlib.import_module("shinjers_study_desk.keyboard.tab")
+cfg = {"review": {}}
+ktab.KeyboardTab()._bind(cfg, {"scope": "review", "name": "copy_text", "key": "Y", "add": True})
+check("Add keeps the old key", cfg["review"]["copy_text"] == ["G", "Y"])
+cfg = {"review": {}}
+ktab.KeyboardTab()._bind(cfg, {"scope": "review", "name": "look_next", "key": "Return"})
+check("Next section on Return doesn't touch Show answer", cfg["review"] == {"look_next": ["Return"]})
+cfg = {"review": {}}
+ktab.KeyboardTab()._bind(cfg, {"scope": "review", "name": "copy_text", "key": "Left"})
+check("binding Left elsewhere doesn't take it from Previous section", "look_prev" not in cfg["review"])
 print("\nFAILURES:", fails)
 sys.exit(1 if fails else 0)

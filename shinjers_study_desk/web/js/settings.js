@@ -29,7 +29,7 @@
     }
     if (r.type === "choice") {
       const opts = r.options || [];
-      if (opts.length <= 3) return seg(`data-choice ${tk}`, opts, r.value, r.label);
+      if (opts.length <= 4) return seg(`data-choice ${tk}`, opts, r.value, r.label);
       return `<select class="sel" ${tk} aria-labelledby="${id}">` +
         opts.map(([v, l]) => `<option value="${desk.esc(v)}"${String(v) === String(r.value) ? " selected" : ""}>${desk.esc(l)}</option>`).join("") +
         "</select>";
@@ -61,10 +61,11 @@
 
   function render(el, data) {
     data = data || {};
-    let html = `<div class="set-wrap"><h1>Settings</h1>` + appearanceSection(data);
+    let html = `<div class="set-wrap">` + appearanceSection(data);
     (data.sections || []).forEach((s, si) => {
       if (!s.rows || !s.rows.length) return;
-      html += `<section class="set-section"><h2>${desk.esc(s.title)}</h2><div class="set-card">` +
+      const sid = s.id ? ` data-section="${desk.esc(s.id)}"` : "";
+      html += `<section class="set-section"${sid}><h2>${desk.esc(s.title)}</h2><div class="set-card">` +
         s.rows.map((r, ri) => {
           const id = `set-${si}-${ri}`;
           return row(id, r.label, r.hint, control(s, r, id));
@@ -72,6 +73,18 @@
     });
     el.innerHTML = html + "</div>";
     bind(el);
+    if (data.reveal) reveal(el, data.reveal);
+  }
+
+  // Scroll to a section (e.g. from the status bar's Settings link) and flash it once.
+  function reveal(el, id) {
+    if (desk.state.settings) delete desk.state.settings.reveal;  // later redraws stay put
+    const s = el.querySelector(`[data-section="${CSS.escape(id)}"]`);
+    if (!s) return;
+    // After draw() has put the old scroll position back.
+    requestAnimationFrame(() => s.scrollIntoView({ block: "start" }));
+    s.classList.add("set-flash");
+    setTimeout(() => s.classList.remove("set-flash"), 1600);
   }
 
   function setAppearance(key, value) {

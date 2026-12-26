@@ -75,16 +75,22 @@ that aren't suspended.
 For notes with something worth reading further down the answer, like your own comments.
 Press **Alt+F** on the review screen (or in Add, Edit and Browse) to flag the note; press it
 again to unflag. On a flagged answer, a signal sits at the bottom of the screen while there's
-more below, and **Space** scrolls down to it before it rates the card. Pick the signal's style
-(tab, bar, bar + label, glow or badge), color and label. Flags are a normal tag
-(`look-below`), separate from Anki's Mark. Browse › Notes › Look below on/off flags several
-notes at once.
+more below. Pick the signal's style (tab, bar, bar + label, glow or badge), color and label.
+Flags are a normal tag (`look-below`), separate from Anki's Mark. Browse › Notes › Look
+below on/off flags several notes at once.
+
+**Next section**: after you flip a card, each **Space** brings the next filled section
+(Extra, First Aid, Sketchy…) to the top of the screen, opening closed AnKing tabs on the
+way, then goes back to the top. It never rates; 1–4 rate as usual and Enter is left alone.
+Choose its decks (separate from the other tabs), every card or flagged notes only, which
+tabs to open, the jump offset, and a short arrival mark (Draw by default, any color). Change
+the key on the Look below tab or the Keyboard tab.
 
 ![Look below](docs/screenshots/look-below.png)
 
 ### Settings and About
 
-Light, dark or Auto (follows Anki's night mode), eleven color themes, the window, the top-bar
+Light, dark or Auto (follows Anki's night mode), eleven color themes, zoom, the window, the top-bar
 link, and each tab's own options. **Tools › Add-ons › Shinjer's Study Desk › Config** opens
 this tab. The About tab has a quick start and links back here.
 

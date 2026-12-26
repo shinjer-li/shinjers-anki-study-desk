@@ -1,7 +1,7 @@
 """
 The About tab: what the add-on does, a quick start, the version, and links
-for help. The words are in web/js/about.js; this only sends the version and
-opens links in the browser.
+for help. The words are in web/js/about.js; this only sends the version,
+opens links in the browser and opens the What's new popup.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from aqt.utils import openLink
 from ..tab import Tab
 
 # Bump this (and "human_version" in manifest.json) for every release.
-VERSION = "1.4.0"
+VERSION = "1.6.0"
 REPO = "https://github.com/shinjer-li/shinjers-anki-study-desk"
 # The number AnkiWeb gives the add-on after the first upload. None hides the
 # "Rate it" link and the install code.
@@ -38,5 +38,8 @@ class AboutTab(Tab):
         }
 
     def handle(self, desk, cmd, arg) -> None:
-        if cmd == "link" and LINKS.get(arg):
+        if cmd == "whats_new":
+            from ..whats_new import dialog  # it imports this module
+            dialog.show_latest()
+        elif cmd == "link" and LINKS.get(arg):
             openLink(LINKS[arg])

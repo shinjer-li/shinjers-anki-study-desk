@@ -18,8 +18,8 @@ from .resolver import DELETE, POLICIES, SPARE, SWAP
 SCOPES = [
     ("review", "Review", "While studying cards."),
     ("overview", "Deck overview", "The screen with a deck's Study Now button."),
-    ("global", "Everywhere", "Work on every screen, unless a screen uses the same key."),
     ("editor", "Making cards", "In the Add, Edit and Browse windows. Ctrl+Z undoes cloze changes."),
+    ("global", "Everywhere", "Work on every screen, unless a screen uses the same key."),
 ]
 
 POLICY_LABELS = {SWAP: "Swap keys", SPARE: "Give it a spare key", DELETE: "Unbind it"}
@@ -50,7 +50,7 @@ LABELS = {
     "hint_next": "Open next hint", "hint_all": "Open all hints",
     "shuffle_occlusion": "Shuffle occlusion order",
     "copy_image": "Copy image", "copy_text": "Copy card text",
-    "look_below": "Look below on/off",
+    "look_below": "Look below on/off", "look_next": "Next section (Look below)",
     "cloze_new": "New cloze", "cloze_same": "Same cloze number",
     "cloze_remove": "Remove cloze", "cloze_remove_all": "Remove all clozes in the field",
     "one_by_one": "One by one on/off", "duplicate": "Duplicate note",
@@ -74,7 +74,7 @@ EDITOR_NOTES = {
 # goes in the last group.
 GROUPS = {
     "review": [
-        ("Answer", ["again", "hard", "good", "easy", "show_answer", "undo"]),
+        ("Answer", ["again", "hard", "good", "easy", "show_answer", "look_next", "undo"]),
         ("Card", ["mark", "look_below", *[f"flag_{i}" for i in range(1, 8)], "suspend_card",
                   "suspend_note", "bury_card", "bury_note", "edit", "forget",
                   "set_due_date", "create_copy", "delete_note"]),
@@ -274,4 +274,5 @@ def changed() -> None:
     editor): rebind, and redraw whatever shows it."""
     remap.apply_config()
     window.rerender("keyboard")
+    window.rerender("look_below")
     window.rerender("settings")

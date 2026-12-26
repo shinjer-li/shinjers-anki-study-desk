@@ -22,20 +22,24 @@ size and keep it open next to Anki.
 | tab | what it's for |
 |---|---|
 | **Study Day** | Today's numbers next to your usual range, flagged **H** (high) or **L** (low) when they're outside it. **Study ahead** pulls upcoming reviews into a temporary "Ahead" deck. **Freeze** pauses reviews in the decks you chose for a break so they don't pile up; other decks carry on, and frozen decks show blue with a ❄ on the Decks screen. Also a forecast, your pace, and a history you can undo, which stays in step with Anki's own undo. |
-| **Trouble Spots** | Topics ranked by how often you miss them, grouped by resource tags (First Aid, Pathoma, Boards & Beyond, Sketchy…). Topics and the cards of the one you click sit side by side, and the controls at the top fold away with the arrow next to the title. You can jump to the Browser or export a study sheet or CSV. It never changes your cards. |
+| **Trouble Spots** | Topics ranked by how often you miss them, grouped by resource tags (First Aid, Pathoma, Boards & Beyond, Sketchy…). Topics and the cards of the one you click sit side by side, with a divider you can drag, and the controls fold down to one line with the arrow at their left. You can jump to the Browser or export a study sheet or CSV. It never changes your cards. |
 | **Keyboard** | Every shortcut on the review screen, the deck overview, and everywhere else. Click an action and press a key. If the key is taken, pick what happens to the action that had it: swap, give it a spare key, or unbind it. Also "smart undo" for reviewing, and review keys Anki doesn't have: reveal AnKing clozes (`c` next, `v` all), open hints, shuffle an Image Occlusion (Reveal in Order) card (`v`, if Reveal all isn't on `v`), copy the card's text (`g`) or an image (`p`, or right-click it). **Making cards** has keys for the Add, Edit and Browse windows: new cloze, same cloze number, remove a cloze (Ctrl+Z undoes these), turn AnKing's One by one on or off, duplicate a note (once the copy is added, Browse searches again and selects it), and show a deck's cards that aren't suspended. |
-| **Look below** | Flag a note with **Alt+F** (review screen, Add, Edit, Browse) when there's something worth reading further down its answer. A signal (tab, bar, bar + label, glow or badge, any color and label) sits at the bottom of a flagged answer while there's more below, and Space scrolls down before it rates. The flag is a tag (`look-below`), separate from Anki's Mark. |
+| **Look below** | Flag a note with **Alt+F** (review screen, Add, Edit, Browse) when there's something worth reading further down its answer. A signal (tab, bar, bar + label, glow or badge, any color and label) sits at the bottom of a flagged answer while there's more below, and **Next section** (Space, changeable) steps through Extra and the AnKing tabs on the answer side without rating. The flag is a tag (`look-below`), separate from Anki's Mark. |
 | **About** | What the add-on does, a quick start, the version, and links to the GitHub page and issue tracker. |
-| **Settings** | Light/dark and color theme, the window, the top-bar link, plus each tab's own options (decks, status bar style, conflict rule, and so on). |
+| **Settings** | Light/dark and color theme, the window, the top-bar link, plus each tab's own options (decks, status bar, conflict rule, and so on). |
 
 ## Light, dark and themes
 
 The sun/moon button at the bottom of the left rail switches between light and dark. In
 Settings, **Mode** can also be **Auto**, which follows Anki's night mode. There are eleven color
-themes: **Slate** (default), Frost, Navy, Indigo, Sage, Teal, Sand, Rose, Plum, Graphite and
-Paper. They change the rail and accent
-color; the results sheet and the H/L flag colors stay the same. The Decks-screen status bar
-uses the same theme.
+themes: **Slate** (default, in light mode), Frost, Navy, Indigo, Sage, Teal, Sand, Rose, Plum,
+Graphite and Paper. Each one tints the background a little and sets the accent color (buttons,
+switches, the selected theme); the H/L flag colors stay the same. The Decks-screen status bar uses the
+same theme.
+
+The window scales with its width, so it looks the same on a laptop and a large monitor. The
+− 100% + control in the top bar (or Ctrl +, Ctrl −, Ctrl 0, Ctrl + wheel) zooms it further.
+The text is Inter, bundled with the add-on (`web/fonts/`, SIL Open Font License).
 
 ## How the code is laid out
 
@@ -143,7 +147,7 @@ and, if it needs styles, `web/css/notes.css`. Scope everything under `#tab-notes
 the color tokens from `tokens.css`, never literal colors:
 
 ```css
-#tab-notes .notes-count.big { font-size: 21px; color: var(--accent-text); }
+#tab-notes .notes-count.big { font-size: 1.6rem; color: var(--accent-text); }
 ```
 
 Any element with `data-cmd="tab:cmd:arg"` sends that command when clicked, so simple

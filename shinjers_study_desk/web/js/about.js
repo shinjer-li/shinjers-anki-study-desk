@@ -69,8 +69,10 @@
   function render(el, d) {
     d = d || {};
     const links = (d.links || []).filter((k) => LINKS[k]);
+    // What's new opens the popup (whats_new/dialog.py); its Full notes opens the changelog.
     const linkBtns = links.map((k, i) =>
-      `<button type="button" class="btn${i === 0 ? " primary" : ""}" data-cmd="about:link:${k}">` +
+      `<button type="button" class="btn${i === 0 ? " primary" : ""}" ` +
+      `data-cmd="${k === "changes" ? "about:whats_new:" : `about:link:${k}`}">` +
       `${desk.icon(LINKS[k][0])}${desk.esc(LINKS[k][1])}</button>`).join("");
 
     const steps = STEPS.map(([title, body, [tab, label]], i) =>

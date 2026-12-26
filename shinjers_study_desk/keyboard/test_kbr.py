@@ -104,6 +104,10 @@ class Overview:
     def _shortcutKeys(s): return [("o", lambda: None), ("u", lambda: None)]
 mw.reviewer, mw.overview = Reviewer(), Overview()
 
+SHARED = "Space still does this"  # the note Show answer gets while Next section has Space
+def quiet(notes):
+    return {k: v for k, v in notes.items() if not (k == "show_answer" and v.startswith(SHARED))}
+
 def run(cfg, state="review"):
     CONFIG.clear(); CONFIG.update(cfg)
     kbr.app_wide.recompute()
@@ -119,7 +123,7 @@ def check(label, cond):
 
 # 1. Defaults in config -> no change
 r, n, e = run({"review": {"again": "1", "hard": "2", "good": "3", "easy": "4", "suspend_card": "@", "undo": "u", "mark": "*"}})
-check("defaults change nothing", not n and not e and r["again"] == ["1"] and r["undo"] == ["U"])
+check("defaults change nothing", not quiet(n) and not e and r["again"] == ["1"] and r["undo"] == ["U"])
 
 # 2. Swap: again->m displaces more_menu to 1
 r, n, e = run({"review": {"again": "m"}})
@@ -182,7 +186,7 @@ ct = kbr.card_tools
 r, n, e = run({})
 check("extras get their default keys", r["reveal_next"] == ["C"] and r["reveal_all"] == ["V"]
       and r["copy_text"] == ["G"] and r["copy_image"] == ["P"] and r["hint_next"] == []) or print(r)
-check("defaults leave no notes", not n and not e) or print(n, e)
+check("defaults leave no notes", not quiet(n) and not e) or print(n, e)
 def replay_voice(): pass
 replay_voice.__name__ = "onReplayRecorded"
 with_v = list(mw.reviewer._shortcutKeys()) + [("v", replay_voice)]
@@ -272,6 +276,24 @@ kbr.shadow_menu_letters(set())
 check("other screens get &File back", file_menu.t == "&File")
 review_keys = kbr.remap_state("review", Reviewer()._shortcutKeys())[1]
 check("Look below on/off starts on Alt+F", review_keys.get("look_below") == ["Alt+F"])
+
+
+# ---- Next section (Look below) takes Space; Space still shows the answer on the question side ----
+CONFIG.clear()
+new, result, notes, _ = kbr.remap_state("review", Reviewer()._shortcutKeys())
+check("Next section starts on Space", result.get("look_next") == ["Space"] and "Space" not in result["show_answer"])
+check("Show answer says Space is shared", notes.get("show_answer", "").startswith(SHARED))
+calls = []
+fake = Reviewer(); fake.onEnterKey = lambda: calls.append("enter")
+space_fn = dict(kbr.remap_state("review", fake._shortcutKeys())[0])["Space"]
+mw.reviewer = types.SimpleNamespace(state="question", card=None)
+space_fn()
+check("question side: Space shows the answer", calls == ["enter"])
+CONFIG.update({"review": {"look_next": ["J"]}})
+new, result, notes, _ = kbr.remap_state("review", Reviewer()._shortcutKeys())
+check("Next section moved to J gives Space back", result["look_next"] == ["J"] and "Space" in result["show_answer"]
+      and "show_answer" not in notes)
+CONFIG.clear()
 
 print("\nFAILURES:", fails)
 sys.exit(1 if fails else 0)

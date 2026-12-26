@@ -1,5 +1,53 @@
 # What's new
 
+## 1.6.0 (December 2026)
+
+- **Next section** (Look below tab): after you flip a card, each **Space** brings the next
+  filled section (Extra, First Aid, Sketchy…) to the top of the screen, opening closed AnKing
+  tabs on the way. After the last one it goes back to the top. It never rates, and Enter is no
+  longer touched. Pick its own decks, every card or flagged notes only, which tabs to open, the
+  jump offset (in lines), and a short arrival mark beside the words (Draw by default, blue or
+  any color). A small "First Aid · 2/4" label shows in the bottom left.
+- **Change the Next section key** on the Look below tab or the Keyboard tab. On the question
+  side the key still shows the answer.
+- The **Look below** tab now sits above **Keyboard** in the rail.
+- **Status bar**: the **Hide** button is now **Settings**. It opens the Study Desk right at
+  the status bar's settings, where you can turn it off or drop the Tomorrow row. The small
+  pill version is gone. After this update the bar is back on for everyone, including anyone
+  who had hidden it or turned it off.
+- In **Settings**, the status bar section now comes right after **Window**.
+- **Tomorrow's new cards**: the status bar now counts them the way Anki will, and decks you
+  haven't studied a single card in yet add nothing until you start them. "This deck" limits,
+  buried cards coming back, and the review limit cutting into new cards all count too.
+- **Frozen deck bar**: when Study Day is set to one deck and that deck is frozen, the status
+  bar shrinks to a single line: the deck name, a blue "Frozen · Day 3" tag, and Unfreeze.
+  With more than one deck picked, the bar works as before.
+- **What's new**: the first time Anki opens after an update, a small window lists what
+  changed. Turn it off with "Don't show again" or in Settings › Window. The **What's new**
+  button on the About tab opens it any time.
+- **Fixed**: opening a profile that syncs a frozen deck from another computer could show
+  "target undo op not found" and freeze Anki. The add-on now waits for the sync to finish
+  before it moves any frozen cards.
+
+## 1.5.0 (December 2026)
+
+A redesign. Same tabs, same features, new look.
+
+- **Layout**: tabs moved to a rail on the left. The top bar shows the tab's name, which
+  decks it covers (click to change) and the date. Fewer borders, quieter scrollbars, and the
+  Inter font, which ships with the add-on.
+- **Themes** now tint the background, not just the buttons. Slate is the new default; if you
+  already picked a theme, it stays.
+- **Any screen size**: the window scales with its width, so it looks the same on a laptop
+  and a big monitor. Zoom with the − 100% + buttons, Ctrl +/−/0, or Ctrl + scroll.
+- **Study Day**: cards left today in big numbers, a New / Reviews / Done bar, and a side
+  panel you can resize by dragging.
+- **Trouble Spots**: four summary tiles up top, one line per card, high miss rates in red or
+  amber, and a draggable divider. Refresh and Export are in the top bar now.
+- **Decks screen bar**: a Today row and a Tomorrow row on the same scale, with Open and Hide
+  on the right. It has its own Settings section (Full, Compact or Off, and the Tomorrow row
+  on or off). "Study tomorrow's cards now" lives on the Study Day tab only.
+
 ## 1.4.0 (December 2026)
 
 - **Look below** tab: press **Alt+F** (review screen, or Add/Edit/Browse) to flag a note with

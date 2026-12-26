@@ -1,11 +1,19 @@
-/* Shinjer's Study Desk "Look below" signal, for the review screen and the card preview
-   (look_below/core.py). Python adds a hidden #sd-lookbelow marker to the answer of a
-   flagged note; while it's there and the page goes on below the screen, a signal sits at
-   the bottom. space() scrolls the next cut-off text or image to the top of the screen. */
+/* Shinjer's Study Desk "Look below", for the review screen and the card preview
+   (look_below/core.py). Python adds a hidden #sd-lookbelow marker to the answer with
+   {signal, space}:
+   - signal (flagged notes): a mark at the bottom of the screen while the page goes on below.
+   - space (cards Look below covers): step() brings the next filled section (Extra, AnKing
+     tabs, {{hint:}} fields, <details>, or the blocks after the answer line) to the top of
+     the screen, opening closed tabs that are ticked. A section taller than the screen is
+     paged through first. After the last one it goes back to the top. Python calls step()
+     for the Next section key (Space by default); it never rates.
+   A card too short to scroll a section to the top gets blank room at the bottom while
+   stepping. Where you are comes from the scroll position, so mouse scrolling in between
+   is fine. */
 window.studyDeskLookBelow = window.studyDeskLookBelow || (function () {
   "use strict";
 
-  let cfg = null;     // {style, color, label, space} from the marker, or null
+  let cfg = null;     // {signal, space} from the marker, or null
   let cfgText = "";
   let sig = null;
 
@@ -23,21 +31,27 @@ window.studyDeskLookBelow = window.studyDeskLookBelow || (function () {
     return lum > 0.62 ? "#1a1a1a" : "#fff";
   }
 
+  // ── the signal ───────────────────────────────────────────────────────────
+
   function build() {
     if (sig) sig.remove();
     sig = null;
-    if (!cfg) return;
+    const s = cfg && cfg.signal;
+    if (!s) return;
     sig = document.createElement("div");
-    sig.className = "sd-lb sd-lb-" + cfg.style;
-    sig.style.setProperty("--sd-lb", cfg.color);
-    sig.style.setProperty("--sd-lb-ink", inkFor(cfg.color));
+    sig.className = "sd-lb sd-lb-" + s.style;
+    sig.style.setProperty("--sd-lb", s.color);
+    sig.style.setProperty("--sd-lb-ink", inkFor(s.color));
     const label = document.createElement("span");
     label.className = "sd-lb-label";
-    if (cfg.style === "tab" || cfg.style === "barlabel") label.textContent = cfg.label;
-    else if (cfg.style === "badge") label.textContent = "↓";
+    if (s.style === "tab" || s.style === "barlabel") label.textContent = s.label;
+    else if (s.style === "badge") label.textContent = "↓";
     if (label.textContent) {
       label.title = "Jump down";
-      label.addEventListener("click", () => jump());
+      label.addEventListener("click", () => {
+        if (cfg && cfg.space) step();
+        else window.scrollBy({ top: window.innerHeight * 0.85, behavior: "smooth" });
+      });
       sig.appendChild(label);
     }
     document.body.appendChild(sig);
@@ -48,53 +62,235 @@ window.studyDeskLookBelow = window.studyDeskLookBelow || (function () {
     if (sig) sig.classList.toggle("on", below() > 4);
   }
 
+  let lastMarker = null;
   function read() {
     const m = marker();
+    // A new card (Anki keeps the page and swaps the card in): start a new round.
+    if (m !== lastMarker) {
+      lastMarker = m;
+      reset();
+    }
     const text = m ? m.getAttribute("data-cfg") || "" : "";
-    if (text === cfgText && (!!sig === !!text)) return update();
+    if (text === cfgText && (!!sig === !!(cfg && cfg.signal))) return update();
     cfgText = text;
     try { cfg = text ? JSON.parse(text) : null; } catch (e) { cfg = null; }
     build();
   }
 
-  // The top of the first text line or image that's cut off by the bottom of the screen.
-  function nextTop() {
-    const vh = window.innerHeight;
-    const root = document.getElementById("qa") || document.body;
-    let best = Infinity;
-    const consider = (r) => {
-      if (r.height > 0 && r.bottom > vh + 1 && r.top > 1 && r.top < best) best = r.top;
-    };
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
-    const range = document.createRange();
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      if (n.nodeType === 3) {
-        if (!n.nodeValue.trim()) continue;
-        range.selectNodeContents(n);
-        for (const r of range.getClientRects()) consider(r);
-      } else if (/^(IMG|SVG|CANVAS|VIDEO|IFRAME|svg)$/.test(n.tagName)) {
-        consider(n.getBoundingClientRect());
-      }
-    }
-    return best;
+  // ── stepping through sections ────────────────────────────────────────────
+
+  const GAP = 10;  // px kept above a section at offset 0, so it never touches the edge
+  let jumps = 0;
+  let openedByUs = new Set();
+
+  function sp() { return (cfg && cfg.space) || {}; }
+
+  const isShown = (el) => !!(el && el.isConnected && el.getClientRects().length);
+  const hasContent = (el) => !!(el.textContent.trim() || el.querySelector("img,svg,video,canvas,iframe"));
+
+  function lineHeight() {
+    const el = document.querySelector("#text, .card, #qa") || document.body;
+    const st = getComputedStyle(el);
+    const lh = parseFloat(st.lineHeight);
+    return isNaN(lh) ? parseFloat(st.fontSize) * 1.3 : lh;
   }
 
-  // Scroll down to what's below. False when already at the bottom.
-  function jump() {
-    if (below() <= 4) return false;
-    const top = nextTop();
-    let target = window.scrollY + (top === Infinity ? window.innerHeight * 0.85 : top - 8);
-    if (target <= window.scrollY + 1) target = window.scrollY + window.innerHeight * 0.85;
-    window.scrollTo({ top: target, behavior: "smooth" });
+  function wanted(name) { return !(sp().tabsOff || []).includes(name); }
+
+  // {el, body, name, kind, closed, open(), close()} in page order.
+  function sections() {
+    const root = document.getElementById("qa") || document.body;
+    const list = [];
+    root.querySelectorAll(".hintBtn[data-name]").forEach((b) => {
+      const body = b.querySelector("div");
+      if (!isShown(b) || !body || !hasContent(body)) return;
+      list.push({
+        el: b, body, name: b.dataset.name, kind: "tab",
+        closed: body.style.display === "none",
+        // toggleHintBtn(id, true) opens without AnKing's own scroll.
+        open: () => window.toggleHintBtn ? window.toggleHintBtn(b.id, true) : b.querySelector("button").click(),
+        close: () => window.toggleHintBtn && body.style.display !== "none" && window.toggleHintBtn(b.id, true),
+      });
+    });
+    root.querySelectorAll("#extra, .extra").forEach((el) => {
+      if (isShown(el) && hasContent(el)) list.push({ el, name: "Extra", kind: "field", closed: false });
+    });
+    root.querySelectorAll("a.hint").forEach((a) => {
+      if (a.closest(".hintBtn")) return;
+      const body = a.nextElementSibling;
+      if (!body || body.tagName !== "DIV") return;
+      const closed = isShown(a);
+      list.push({ el: closed ? a : body, body, name: a.textContent.trim() || "Hint", kind: "hint", closed,
+        open: () => a.click() });
+    });
+    root.querySelectorAll("details").forEach((d) => {
+      if (!isShown(d)) return;
+      const name = (d.querySelector("summary") || d).textContent.trim().slice(0, 40);
+      list.push({ el: d, name, kind: "details", closed: !d.open,
+        open: () => { d.open = true; }, close: () => { d.open = false; } });
+    });
+    if (!list.length) {
+      // Any other note type: the blocks after the answer line.
+      const hr = root.querySelector("hr#answer") || root.querySelector("hr");
+      for (let n = hr && hr.nextElementSibling; n; n = n.nextElementSibling) {
+        if (/^(SCRIPT|STYLE|BR|HR)$/.test(n.tagName) || !isShown(n) || !hasContent(n)) continue;
+        list.push({ el: n, name: "", kind: "block", closed: false });
+      }
+    }
+    list.sort((a, b) => (a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+    return list;
+  }
+
+  const docTop = (el) => el.getBoundingClientRect().top + window.scrollY;
+  const docBottom = (el) => el.getBoundingClientRect().bottom + window.scrollY;
+  // Where a section counts as starting: its title, or with skipTitle an open tab's content.
+  const start = (s) => docTop(sp().skipTitle && !s.closed && s.body ? s.body : s.el);
+  const maxScroll = () => (document.scrollingElement || document.documentElement).scrollHeight - window.innerHeight;
+
+  // Blank room at the bottom so a section near the end can still come to the top.
+  function room(need) {
+    let r = document.getElementById("sd-sec-room");
+    if (!need) { if (r) r.remove(); return false; }
+    if (maxScroll() >= need && !r) return false;
+    if (!r) {
+      r = document.createElement("div");
+      r.id = "sd-sec-room";
+      r.setAttribute("aria-hidden", "true");
+      document.body.appendChild(r);
+    }
+    // Tall enough that the page can scroll to `need`; never shrinks while stepping.
+    const h = Math.ceil(need + window.innerHeight - docTop(r));
+    if (h <= r.offsetHeight) return false;
+    r.style.height = h + "px";
     return true;
   }
 
-  // Python's Space/Enter: scroll if there's more below, else let the key rate the card.
-  function space() {
-    return !!(cfg && cfg.space && jump());
+  function go(y) {
+    window.scrollTo({ top: Math.max(0, Math.min(maxScroll(), y)), behavior: "smooth" });
   }
 
-  // From Python after Alt+F or a settings change: show, restyle or remove the signal.
+  function step() {
+    if (!cfg || !cfg.space) return null;
+    const c = sp();
+    const lh = lineHeight();
+    const off = (Number(c.offset) || 0) * lh + GAP;
+    const y = window.scrollY, vh = window.innerHeight;
+    // Closed tabs that aren't ticked are left alone.
+    const list = sections().filter((s) => !s.closed || wanted(s.kind === "hint" ? "hint" : s.name));
+    const reading = y + off + 2;  // where a section's top lands after a jump
+
+    // Still inside a section that goes on below the screen: page through it first.
+    const cur = list.filter((s) => !s.closed && start(s) <= reading).pop();
+    if (cur && docBottom(cur.el) > y + vh + 2 && y < maxScroll() - 2) {
+      const next = list[list.indexOf(cur) + 1];
+      let t = y + vh - 2 * lh;
+      if (next && !next.closed) t = Math.min(t, start(next) - off);
+      go(t);
+      return report(cur, list, "more");
+    }
+
+    for (const s of list) {
+      if (docTop(s.el) <= reading) continue;
+      if (s.closed) {
+        s.open();
+        openedByUs.add(s.el);
+        s.closed = false;
+        if (s.kind === "hint") s.el = s.body;  // the link hides itself once clicked
+      }
+      const t = Math.max(0, start(s) - off);
+      jumps++;
+      const marked = c.mark && c.mark !== "off" && (c.markWhen === "every" || jumps === 1);
+      const move = () => { go(t); if (marked) afterScroll(() => mark(s.el)); };
+      // A smooth scroll started in the same frame still stops at the old page end.
+      if (room(t)) requestAnimationFrame(() => requestAnimationFrame(move)); else move();
+      return report(s, list, "section");
+    }
+
+    // Past the last section: back to the top for another round.
+    if (c.closeOnReturn) {
+      sections().forEach((s) => { if (openedByUs.has(s.el) && s.close) s.close(); });
+      openedByUs.clear();
+    }
+    go(0);
+    afterScroll(() => room(0));
+    return report(null, list, "top");
+  }
+
+  function report(s, list, what) {
+    const r = { what, name: s ? s.name : "", index: s ? list.indexOf(s) + 1 : 0, total: list.length };
+    if (sp().showWhere) pill(what === "top" ? "Top" : `${r.name || "Section"} · ${r.index}/${r.total}` + (what === "more" ? " ↓" : ""));
+    return r;
+  }
+
+  let pillEl = null, pillTimer = 0;
+  function pill(text) {
+    if (!pillEl || !pillEl.isConnected) {
+      pillEl = document.createElement("div");
+      pillEl.className = "sd-sec-pill";
+      pillEl.setAttribute("aria-hidden", "true");
+      document.body.appendChild(pillEl);
+    }
+    pillEl.textContent = text;
+    pillEl.classList.add("on");
+    clearTimeout(pillTimer);
+    pillTimer = setTimeout(() => pillEl.classList.remove("on"), 1100);
+  }
+
+  // Runs cb once the smooth scroll has settled (scrollend isn't in older Anki builds).
+  function afterScroll(cb) {
+    let last = -1, still = 0, n = 0;
+    (function tick() {
+      const y = window.scrollY;
+      still = y === last ? still + 1 : 0;
+      last = y;
+      if (still >= 3 || ++n > 60) cb(); else requestAnimationFrame(tick);
+    })();
+  }
+
+  // Where the text actually is: AnKing centers it, so the box edge can be far from the words.
+  function textBox(el) {
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    const rects = [...r.getClientRects()].filter((x) => x.width > 1 && x.height > 1);
+    const all = rects.length ? rects : [el.getBoundingClientRect()];
+    const top = Math.min(...all.map((x) => x.top));
+    const first = all.filter((x) => x.top < top + lineHeight() * 0.6);
+    const box = (xs) => ({
+      left: Math.min(...xs.map((x) => x.left)), right: Math.max(...xs.map((x) => x.right)),
+      top: Math.min(...xs.map((x) => x.top)), bottom: Math.max(...xs.map((x) => x.bottom)),
+    });
+    return { all: box(all), first: box(first) };
+  }
+
+  let markEl = null;
+  function mark(el) {
+    if (markEl) markEl.remove();
+    const c = sp();
+    const b = textBox(el), sy = window.scrollY, vh = window.innerHeight;
+    const m = markEl = document.createElement("div");
+    m.className = "sd-arrive sd-arrive-" + c.mark;
+    m.setAttribute("aria-hidden", "true");
+    if (c.markColor) m.style.setProperty("--sd-arrive", c.markColor);
+    const line = c.mark === "draw" || c.mark === "glow";
+    const f = line ? b.all : b.first;
+    const bottom = line ? Math.min(f.bottom, vh - 8) : f.bottom;  // only what's on screen
+    Object.assign(m.style, {
+      left: f.left + "px", top: f.top + sy + "px",
+      width: f.right - f.left + "px", height: Math.max(bottom - f.top, lineHeight()) + "px",
+    });
+    document.body.appendChild(m);
+    m.addEventListener("animationend", (e) => { if (e.target === m) m.remove(); });
+  }
+
+  function reset() {
+    jumps = 0;
+    openedByUs = new Set();
+    room(0);
+  }
+
+  // ── from Python ──────────────────────────────────────────────────────────
+
+  // After Alt+F or a settings change: show, restyle or remove the signal and stepping.
   function set(next) {
     let m = marker();
     if (next) {
@@ -111,12 +307,15 @@ window.studyDeskLookBelow = window.studyDeskLookBelow || (function () {
     read();
   }
 
-  function start() {
-    // Our own signal coming and going isn't a reason to look again.
+  function start_() {
+    // Our own elements coming and going aren't a reason to look again.
+    const ours = (n) => n.classList && (n.classList.contains("sd-lb") || n.classList.contains("sd-arrive")
+      || n.classList.contains("sd-sec-pill") || n.id === "sd-sec-room");
     const mine = (r) => {
       if (sig && sig.contains(r.target)) return true;
+      if (r.type === "childList" && r.target.closest && r.target.closest(".sd-sec-pill")) return true;
       const nodes = [...r.addedNodes, ...r.removedNodes];
-      return nodes.length > 0 && nodes.every((n) => n.classList && n.classList.contains("sd-lb"));
+      return nodes.length > 0 && nodes.every(ours);
     };
     new MutationObserver((records) => {
       if (records.some((r) => !mine(r))) read();
@@ -129,8 +328,8 @@ window.studyDeskLookBelow = window.studyDeskLookBelow || (function () {
     read();
   }
 
-  if (document.body) start();
-  else document.addEventListener("DOMContentLoaded", start);
+  if (document.body) start_();
+  else document.addEventListener("DOMContentLoaded", start_);
 
-  return { set, space, jump };
+  return { set, step, sections };
 })();

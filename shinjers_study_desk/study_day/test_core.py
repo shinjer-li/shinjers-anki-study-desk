@@ -488,9 +488,9 @@ def test_new_per_day():
     conf = col.decks.config_dict_for_deck_id(a)
     conf["new"]["perDay"] = 20
     col.decks.save(conf)
-    assert core.new_per_day(col, [a]) == 20
-    assert core.new_per_day(col, [b]) == 4  # only 4 left
-    assert core.new_per_day(col, []) == 24
+    assert core.new_per_day(col, [a], started_only=False) == 20
+    assert core.new_per_day(col, [b], started_only=False) == 4  # only 4 left
+    assert core.new_per_day(col, [], started_only=False) == 24
     assert core.new_left_today(col, [a]) == 20
 
     # Start 5 of A's new cards today: 15 of the 20 are left.
@@ -511,10 +511,80 @@ def test_new_per_day():
     conf = col.decks.get_config(small)
     conf["new"]["perDay"] = 7
     col.decks.save(conf)
-    assert core.new_per_day(col, [par]) == 7
+    assert core.new_per_day(col, [par], started_only=False) == 7
     assert core.new_left_today(col, [par]) == 7
     assert core.new_left_today(col, [par, kid]) == 7  # the subdeck isn't counted twice
     print("new per day ok")
+
+
+def _anki_tomorrow_new(col, deck_ids):
+    """What Anki itself shows for new cards once a day has passed: move every
+    card a day earlier, unbury, read the deck tree, then put it all back."""
+    rows = col.db.all("select id, queue, due from cards")
+    col.db.execute("update cards set due = due - 1 where queue in (2, 3)")
+    col.db.execute("update cards set queue = 0 where type = 0 and queue in (-2, -3)")
+    n = core.new_left_today(col, deck_ids)
+    for cid, queue, cdue in rows:
+        col.db.execute("update cards set queue = ?, due = ? where id = ?", queue, cdue, cid)
+    return n
+
+
+def test_new_per_day_matches_anki():
+    col = make_col()
+
+    def limits(name, new, rev):
+        conf = col.decks.get_config(col.decks.add_config_returning_id(name))
+        conf["new"]["perDay"], conf["rev"]["perDay"] = new, rev
+        col.decks.save(conf)
+        return conf["id"]
+
+    def use(deck, conf_id):
+        d = col.decks.get(col.decks.id(deck))
+        d["conf"] = conf_id
+        col.decks.save(d)
+
+    add_cards(col, "Plain", 25)
+    add_cards(col, "Busy", 40)
+    add_cards(col, "Busy", 95, due_in=1)  # 95 reviews tomorrow eat into a 100 review limit
+    use("Busy", limits("busy", 20, 100))
+    add_cards(col, "Tree::A", 12)
+    add_cards(col, "Tree::B", 30)
+    add_cards(col, "Tree::B", 3, due_in=1)
+    use("Tree::B", limits("b", 8, 50))
+    add_cards(col, "Own", 30)
+    own = col.decks.get(col.decks.id("Own"))
+    own["newLimit"] = 6  # a "This deck" limit beats the preset
+    col.decks.save(own)
+    buried = add_cards(col, "Buried", 5)
+    col.sched.bury_cards(buried[:3], manual=True)
+
+    names = ["Plain", "Busy", "Tree", "Tree::B", "Own", "Buried"]
+    for flag in (False, True):
+        col.set_config("newCardsIgnoreReviewLimit", flag)
+        for name in names:
+            ids = [col.decks.id(name)]
+            got = core.new_per_day(col, ids, started_only=False)
+            want = _anki_tomorrow_new(col, ids)
+            assert got == want, (flag, name, got, want)
+        got = core.new_per_day(col, [], started_only=False)
+        assert got == _anki_tomorrow_new(col, []), (flag, got)
+    col.set_config("newCardsIgnoreReviewLimit", False)
+    assert core.new_per_day(col, [col.decks.id("Busy")], started_only=False) == 5
+    assert core.new_per_day(col, [col.decks.id("Buried")], started_only=False) == 5
+    own["newLimitToday"] = {"limit": 1, "today": col.sched.today}  # ends tonight
+    col.decks.save(own)
+    assert core.new_per_day(col, [own["id"]], started_only=False) == 6
+
+    # Decks nobody has studied give nothing until one of their cards is.
+    assert core.new_per_day(col, [col.decks.id("Plain")]) == 0
+    assert core.new_per_day(col, [col.decks.id("Busy")]) == 5  # has reviews
+    tree = col.decks.id("Tree")
+    assert core.new_per_day(col, [tree]) == 8  # only Tree::B was started
+    card = col.get_card(col.find_cards("deck:Tree::A")[0])
+    card.type, card.queue, card.ivl, card.due = 2, 2, 10, col.sched.today + 30
+    col.update_card(card)
+    assert core.new_per_day(col, [tree]) == 19  # 11 left in A, 8 from B
+    print("new per day matches Anki ok")
 
 
 

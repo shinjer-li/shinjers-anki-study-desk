@@ -13,6 +13,8 @@ import os
 import re
 from typing import Callable
 
+from anki.collection import OpChanges
+from anki.errors import InvalidInput
 from aqt import mw
 from aqt.operations import CollectionOp
 from aqt.utils import showWarning, tooltip
@@ -81,7 +83,15 @@ def _run(
     def op(col):
         pos = col.add_custom_undo_entry(label)
         result["value"] = work(col)
-        return col.merge_undo_entries(pos)
+        try:
+            return col.merge_undo_entries(pos)
+        except InvalidInput:
+            # "target undo op not found": something wrote to the database
+            # mid-way (a sync, another add-on) and Anki cleared its undo list.
+            # The change is saved; it just can't be undone from the Edit menu
+            # (the History list can still undo it).
+            return OpChanges(card=True, deck=True, config=True, study_queues=True,
+                             browser_table=True)
 
     def failed(exc):
         if on_failure:

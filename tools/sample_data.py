@@ -265,6 +265,14 @@ def main() -> None:
             t.selected = 0
         out["data"][tab_id] = t.data(None)
 
+    # Look below as an AnKing user would see it (the sample notes are Basic, which has no tabs).
+    lbd = out["data"]["look_below"]
+    lbd["deck"] = "AnKing Step 1"
+    lbd["tabs"] = [{"name": n, "label": n, "on": True} for n in (
+        "Lecture Notes", "Missed Questions", "Pathoma", "Boards and Beyond", "First Aid", "Sketchy",
+        "Sketchy 2", "Sketchy Extra", "Picmonic", "Pixorize", "Physeo", "Bootcamp", "OME",
+        "Additional Resources")]
+
     # A short, plausible Study Day history.
     now = int(time.time())
     fmt = sd.study_day.tab.fmt_time

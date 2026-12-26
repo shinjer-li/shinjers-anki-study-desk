@@ -100,7 +100,7 @@
     lastEl = el;
     data = data || {};
     const sc = currentScope(data);
-    if (!sc) { el.innerHTML = `<h1>Keyboard</h1>`; return; }
+    if (!sc) { el.innerHTML = ""; return; }
     scope = sc.id;
     if (capture && capture.scope !== sc.id) capture = null;
     if (conflict && conflict.scope !== sc.id) conflict = null;
@@ -127,8 +127,7 @@
     }).join("");
 
     el.innerHTML = `
-      <div class="headrow kb-head">
-        <h1>Keyboard</h1>
+      <div class="kb-head">
         <span class="seg" role="radiogroup" aria-label="Screen">${seg}</span>
       </div>
       <p class="kb-hint">${esc(sc.hint)}</p>
@@ -182,6 +181,7 @@
     if (e.metaKey) mods.push("Meta");
     return [...mods, base].join("+");
   }
+  desk.qtKey = qtKey;  // the Look below tab picks its key the same way
 
   function onKey(e) {
     if (!capture && !conflict) return;

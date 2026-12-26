@@ -16,17 +16,21 @@ class SettingsTab(Tab):
     id = "settings"
     title = "Settings"
     icon = "gear"
+    # A section "id" to scroll to on the next draw (window.open_settings).
+    reveal: str | None = None
 
     def data(self, desk) -> dict:
-        sections = self.settings()
-        for t in window.tabs():
-            if t is not self:
-                for section in t.settings():
-                    sections.append({**section, "tab": t.id})
+        others = [{**section, "tab": t.id}
+                  for t in window.tabs() if t is not self for section in t.settings()]
+        # Sections marked "top" go right under Window, the rest follow in tab order.
+        sections = (self.settings() + [s for s in others if s.get("top")]
+                    + [s for s in others if not s.get("top")])
+        reveal, self.reveal = self.reveal, None
         return {
             "appearance": prefs.appearance(),
             "themes": [[k, v] for k, v in prefs.THEMES.items()],
             "sections": sections,
+            "reveal": reveal,
         }
 
     def handle(self, desk, cmd, arg) -> None:
@@ -50,6 +54,10 @@ class SettingsTab(Tab):
                      "label": "Shinjer's Study Desk link in Anki's top bar",
                      "hint": "Next to Decks, Add and Browse. It's also in the Tools menu, "
                      "and on the Decks screen status bar."},
+                    {"key": "whats_new", "type": "switch", "value": bool(cfg["whats_new"]["on"]),
+                     "label": "Show what's new after an update",
+                     "hint": "Once, the first time Anki opens after Shinjer's Study Desk updates. "
+                     "It's also on the About tab."},
                 ],
             }
         ]
@@ -62,6 +70,8 @@ class SettingsTab(Tab):
         elif key == "toolbar_link":
             prefs.set_value("toolbar_link", on)
             mw.toolbar.draw()
+        elif key == "whats_new":
+            prefs.set_value("whats_new.on", on)
         elif key in ("mode", "theme"):
             if prefs.set_appearance(key, str(value)):
                 window.appearance_changed()

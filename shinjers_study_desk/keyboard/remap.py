@@ -289,14 +289,14 @@ def default_bindings(state, shortcuts):
 def remap_state(state, shortcuts):
     """Return (new shortcut list, result, notes, errors) for one screen."""
     current, fns = current_bindings(state, shortcuts)
+    # Who had each key before our changes; Next section falls back to it.
+    before = {k: name for name, keys in current.items() for k in keys}
     extras = STATE_EXTRAS.get(state, [])
     for name, _, fn in extras:
         current[name] = []
         fns[name] = fn
     if state == "review" and "undo" in fns and config().get("smart_undo", True):
         fns["undo"] = smart_undo.undo
-    if state == "review" and "show_answer" in fns:
-        fns["show_answer"] = look_below.space_first(fns["show_answer"])
 
     actions = STATE_ACTIONS[state]
     wanted, errors = read_section(state)
@@ -331,7 +331,17 @@ def remap_state(state, shortcuts):
     for name, keys in defaults.items():
         if result.get(name) == keys:
             notes.pop(name, None)
-    new_list = [(k, fns[name]) for name, keys in result.items() for k in keys]
+    new_list = []
+    for name, keys in result.items():
+        for k in keys:
+            fn = fns[name]
+            if name == "look_next":
+                old = before.get(k)
+                fn = look_below.next_section(fns.get(old) if old and old != name else None)
+                if old in result and old != name:
+                    notes[old] = (f"{k} still does this on the question side, and on cards "
+                                  "Look below doesn't step through")
+            new_list.append((k, fn))
     new_list += [(hangul_twin(k), fn) for k, fn in new_list if hangul_twin(k)]
     return new_list, result, notes, errors + name_errors + res_errors
 

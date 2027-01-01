@@ -1,5 +1,22 @@
 # What's new
 
+## 1.6.2 (December 2026)
+
+- **Ahead row in the status bar**: the Ahead deck now gets its own row under Today and
+  Tomorrow, set out the same way: cards left, a bar, New · Reviews · Done, and time left.
+- **Tomorrow goes down as you study ahead**: cards from tomorrow still count in Tomorrow until
+  you study them. Before, they all dropped out the moment the Ahead deck was made.
+- **Today's Done no longer counts Ahead cards**: they show in the Ahead row instead.
+- **Fixed: "due in the Ahead deck" warning** showed up while studying extra new cards ahead.
+  It now only appears for cards really left in the deck overnight.
+- **Fixed: frozen reviews disappeared** after using Anki on another computer, phone or
+  profile. A sync could bring back an older copy of the freeze, so the same cards were
+  pushed back twice and nothing was due. Each card now remembers the last day it was
+  pushed, so it's never pushed twice for the same day.
+- **Next section near the end of a card**: it no longer adds blank space under the card to
+  bring the last section to the top. The last sections go as high as the page allows, then
+  Next goes to the very end of the card (the pill says **End**), then back to the top.
+
 ## 1.6.1 (December 2026)
 
 - **Fixed: Space rated the card** instead of going to the next section, when Anki's Show

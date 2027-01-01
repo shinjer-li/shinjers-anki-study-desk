@@ -48,18 +48,29 @@ NEW_CARD_STEPS = 3
 # day numbers. Anything this large is a timestamp.
 TIMESTAMP_CUTOFF = 1_000_000_000
 
+# Each pushed card keeps, in its custom data, the last day a freeze pushed it
+# back. Anki syncs each card on its own but our state as one block with the
+# rest of the settings, so another device can bring back an older copy of the
+# state; the card's own mark keeps it from being pushed twice for a day.
+SHIFT_MARK = "sdfz"
+
 DEFAULT_STATE = {
     # One per frozen deck: {"deck": deck id, or None for all decks,
     #   "frozen_at": epoch seconds (also ties history entries to it),
     #   "first_paused_day": sched.today the break starts (the day after if
     #       starting tomorrow),
-    #   "last_shift_day": its cards have been pushed back through this day}
+    #   "shift_from": cards count frozen days after this one (their own
+    #       SHIFT_MARK wins when it's later),
+    #   "last_shift_day": catch-up has run through this day}
     "freezes": [],
     "ahead_deck_id": None,
     # The current Study Ahead build. built_at (ms) ties history entries to it.
     "ahead_built_at": None,
     "ahead_total": 0,  # cards in the deck when it was built
     "ahead_day": None,  # sched.today when it was built
+    # Cards in the deck when it was built: today's reviews of them are Ahead
+    # work, kept out of Today's Done in the status bar.
+    "ahead_cids": [],
 }
 
 DEFAULT_SETTINGS = {
@@ -106,7 +117,11 @@ def _freezes_in(col: Collection, raw: dict) -> list[dict]:
     """The freezes in a saved state, converting one saved by an older version
     (a single freeze of several decks) into one freeze per deck."""
     if "freezes" in raw:
-        return [dict(f) for f in raw["freezes"]]
+        out = [dict(f) for f in raw["freezes"]]
+        for f in out:
+            # Saved before 1.6.2: the cards are pushed through last_shift_day.
+            f.setdefault("shift_from", f.get("last_shift_day"))
+        return out
     if not raw.get("frozen"):
         return []
     decks = raw.get("frozen_decks")
@@ -118,6 +133,7 @@ def _freezes_in(col: Collection, raw: dict) -> list[dict]:
             "frozen_at": raw.get("frozen_at"),
             "first_paused_day": raw.get("first_paused_day"),
             "last_shift_day": raw.get("last_shift_day"),
+            "shift_from": raw.get("last_shift_day"),
         }
         for did in existing_roots(col, decks) or [None]
     ]
@@ -443,16 +459,21 @@ def ahead_info(col: Collection) -> dict | None:
     today = col.sched.today
     left = col.db.scalar("select count() from cards where did = ?", did)
     left_new = col.db.scalar("select count() from cards where did = ? and queue = 0", did)
+    total = max(int(state["ahead_total"] or 0), left)
+    built_day = state["ahead_day"]
+    stale = built_day is not None and today > built_day
     # Cards whose real due date has now arrived (the deck was left overnight).
+    # On the day it's built, a learning card in it is one studied there (a new
+    # card, or a lapse) on its learning steps, not one left behind.
     due_now = col.db.scalar(
         "select count() from cards where did = ? and ("
-        "(queue in (2, 3) and odue <= ?) or (queue = 1 and odue < ?))",
+        "(queue in (2, 3) and odue <= ?) or (queue = 1 and odue < ? and ?))",
         did,
         today,
         col.sched.day_cutoff,
+        int(stale),
     )
-    total = max(int(state["ahead_total"] or 0), left)
-    built_day = state["ahead_day"]
+    reviews, secs = _reviews_today(col, state["ahead_cids"])
     return {
         "id": did,
         "name": col.decks.name(did),
@@ -462,8 +483,23 @@ def ahead_info(col: Collection) -> dict | None:
         "done": total - left,
         "due_now": due_now,
         "built_at": state["ahead_built_at"],
-        "stale": built_day is not None and today > built_day,
+        "stale": stale,
+        "reviews_today": reviews,  # reviews of its cards today (counted like pace())
+        "secs_today": secs,
     }
+
+
+def _reviews_today(col: Collection, cids: list[int]) -> tuple[int, float]:
+    """Reviews done today on `cids`, and their seconds, filtered like pace()."""
+    if not cids:
+        return 0, 0.0
+    start = (col.sched.day_cutoff - 86400) * 1000
+    row = col.db.first(
+        "select count(), coalesce(sum(time), 0) from revlog where id > ? and type < 4 and time > 0 "
+        f"and cid in ({','.join(str(int(c)) for c in cids)})",
+        start,
+    )
+    return row[0], row[1] / 1000
 
 
 def create_study_ahead(
@@ -547,13 +583,13 @@ def _build_ahead_inner(
         _set_ahead(col, None)
         return None, 0
 
-    count = len(col.find_cards(f"did:{did}"))
-    if count == 0:
+    cids = list(col.find_cards(f"did:{did}"))
+    if not cids:
         col.decks.remove([did])
         _set_ahead(col, None)
         return None, 0
-    _set_ahead(col, did, count)
-    return did, count
+    _set_ahead(col, did, cids)
+    return did, len(cids)
 
 
 def ahead_card_ids(col: Collection) -> list[int]:
@@ -570,20 +606,21 @@ def remove_study_ahead(col: Collection) -> bool:
     return bool(did)
 
 
-def _set_ahead(col: Collection, did: int | None, total: int = 0) -> None:
+def _set_ahead(col: Collection, did: int | None, cids: list[int] | None = None) -> None:
     state = get_state(col)
     if did:
         state.update(
             ahead_deck_id=did,
             ahead_built_at=int(time.time() * 1000),
-            ahead_total=total,
+            ahead_total=len(cids or []),
             ahead_day=col.sched.today,
+            ahead_cids=list(cids or []),
         )
     elif state["ahead_deck_id"] is None and state["ahead_built_at"] is None:
         return
     else:
         state.update(
-            ahead_deck_id=None, ahead_built_at=None, ahead_total=0, ahead_day=None
+            ahead_deck_id=None, ahead_built_at=None, ahead_total=0, ahead_day=None, ahead_cids=[]
         )
     save_state(col, state, undoable=True)
 
@@ -667,7 +704,8 @@ def freeze(col: Collection, start_tomorrow: bool, deck_ids: list[int] | None = N
     # frozen_at ties history entries to this freeze, so keep it unique.
     now = max([int(time.time())] + [(f["frozen_at"] or 0) + 1 for f in state["freezes"]])
     state["freezes"] += [
-        {"deck": did, "frozen_at": now, "first_paused_day": first, "last_shift_day": first}
+        {"deck": did, "frozen_at": now, "first_paused_day": first,
+         "shift_from": first, "last_shift_day": first}
         for did in new
     ]
     save_state(col, state, undoable=True)
@@ -723,27 +761,26 @@ def days_to_catch_up(col: Collection) -> int:
 
 def catch_up(col: Collection) -> tuple[int, list]:
     """Push each frozen deck's cards back by however many of its frozen days
-    have passed.
+    have passed since each card was last pushed.
 
-    Returns (most days shifted, changes). Each change is [card id, field, new
-    value, delta], where field 0 = due and 1 = original due (cards in filtered
-    decks).
+    Returns (most days a card moved, changes). Each change is [card id, field,
+    new value, delta], where field 0 = due and 1 = original due (cards in
+    filtered decks).
     """
-    days = days_to_catch_up(col)
-    if days <= 0:
+    if days_to_catch_up(col) <= 0:
         return 0, []
     today = col.sched.today
     state = get_state(col)
-    behind = [(f["last_shift_day"], _freeze_scope(col, [f])) for f in state["freezes"]
-              if f.get("last_shift_day") is not None and f["last_shift_day"] < today]
+    froms = [(f["shift_from"], _freeze_scope(col, [f])) for f in state["freezes"]
+             if f.get("shift_from") is not None]
 
-    def days_for(home: int) -> int:
-        # A card under two freezes (a deck and its parent) goes back from the
-        # earlier one's last shift, so it's never pushed twice for a day.
-        shifts = [ls for ls, scope in behind if scope is None or home in scope]
-        return today - min(shifts) if shifts else 0
+    def start_for(home: int) -> int | None:
+        # A card under two freezes (a deck and its parent) counts from the
+        # earlier one, so it's never pushed twice for a day.
+        starts = [s for s, scope in froms if scope is None or home in scope]
+        return min(starts) if starts else None
 
-    changes = shift_cards(col, days_for)
+    days, changes = shift_cards(col, start_for, today)
     for f in state["freezes"]:
         if f.get("last_shift_day") is not None:
             f["last_shift_day"] = max(f["last_shift_day"], today)
@@ -751,15 +788,48 @@ def catch_up(col: Collection) -> tuple[int, list]:
     return days, changes
 
 
-def shift_cards(col: Collection, days_for: Callable[[int], int]) -> list:
-    """Move every scheduled (non-new) card `days_for(home deck id)` days later."""
+def _custom(data: str) -> dict:
+    """A card's custom data, from the cards.data column or card.custom_data."""
+    try:
+        out = json.loads(data or "{}")
+        return out if isinstance(out, dict) else {}
+    except ValueError:
+        return {}
+
+
+def _row_mark(data: str) -> int | None:
+    mark = _custom(_custom(data).get("cd", "")).get(SHIFT_MARK)
+    return mark if isinstance(mark, int) else None
+
+
+def _set_mark(card, day: int) -> None:
+    """Save `day` as the card's SHIFT_MARK, unless its custom data is full
+    (Anki allows 100 bytes)."""
+    custom = _custom(card.custom_data)
+    custom[SHIFT_MARK] = day
+    text = json.dumps(custom, separators=(",", ":"))
+    if len(text) <= 100:
+        card.custom_data = text
+
+
+def shift_cards(
+    col: Collection, start_for: Callable[[int], int | None], today: int
+) -> tuple[int, list]:
+    """Move every scheduled (non-new) card whose home deck is frozen
+    (`start_for(home deck id)` is the day its frozen days count after) one day
+    later for each frozen day it hasn't been pushed for yet, and mark it as
+    pushed through `today`. Returns (most days moved, changes)."""
     rows = col.db.all(
-        "select id, did, odid, type, due, odue from cards where type != 0"
+        "select id, did, odid, due, odue, data from cards where type != 0"
     )
     cards = []
     changes = []
-    for cid, did, odid, ctype, due, odue in rows:
-        days = days_for(odid or did)
+    most = 0
+    for cid, did, odid, due, odue, data in rows:
+        start = start_for(odid or did)
+        if start is None:
+            continue
+        days = today - max(start, _row_mark(data) or start)
         if days <= 0:
             continue
         if odid:
@@ -775,10 +845,12 @@ def shift_cards(col: Collection, days_for: Callable[[int], int]) -> list:
             card = col.get_card(cid)
             card.due += delta
             changes.append([cid, 0, card.due, delta])
+        _set_mark(card, today)
         cards.append(card)
+        most = max(most, days)
     if cards:
         col.update_cards(cards)
-    return changes
+    return most, changes
 
 
 def revert_changes(col: Collection, changes: list) -> tuple[int, int]:
@@ -795,6 +867,7 @@ def revert_changes(col: Collection, changes: list) -> tuple[int, int]:
         if getattr(card, attr) != new_value:
             skipped += 1
             continue
+        # Its SHIFT_MARK stays, so the undone days aren't pushed again.
         setattr(card, attr, new_value - delta)
         cards.append(card)
     if cards:
@@ -905,6 +978,7 @@ def undo_entry(col: Collection, entry: dict) -> str:
             if f.get("last_shift_day") is not None:
                 # Don't retroactively freeze days you may already have studied.
                 f["last_shift_day"] = max(f["last_shift_day"], col.sched.today)
+                f["shift_from"] = max(f.get("shift_from") or 0, col.sched.today)
             state["freezes"].append(f)
         save_state(col, state, undoable=True)
         return "Frozen again."

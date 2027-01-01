@@ -9,7 +9,7 @@ and your keyboard shortcuts. It replaces three older add-ons: **Study Day Contro
 - The **Shinjer's Study Desk** link in Anki's top bar, next to Decks, Add and Browse. You can turn
   this link off in Settings.
 - The **status bar on the Decks screen**: what's left today, what you've done, and how long
-  tomorrow's reviews and new cards should take. Click the logo or **Open** to open the window.
+  tomorrow's reviews and new cards should take, plus an **Ahead** row while you study ahead. Click the logo or **Open** to open the window.
 - **Tools > Shinjer's Study Desk…**
 
 **Tools > Add-ons > Shinjer's Study Desk > Config** opens the Settings tab, not a JSON editor.

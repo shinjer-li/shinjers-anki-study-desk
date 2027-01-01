@@ -5,6 +5,7 @@ Needs the `anki` package (pip install anki). Run:
     python test_core.py
 """
 
+import json
 import os
 import sys
 import tempfile
@@ -189,6 +190,42 @@ def test_freeze_start_tomorrow():
     print("freeze start tomorrow ok")
 
 
+def test_freeze_survives_old_state_from_sync():
+    """A sync can bring back an older copy of the state (Anki syncs settings
+    as one block, cards one by one). Cards must not be pushed twice."""
+    col = make_col()
+    a = add_cards(col, "A", 3, due_in=0)
+    other = col.get_card(a[1])
+    other.custom_data = '{"x":1}'  # someone else's custom data survives
+    col.update_card(other)
+    core.freeze(col, start_tomorrow=False, deck_ids=[col.decks.id("A")])
+    stale = col.get_config(core.STATE_KEY)
+
+    for _ in range(3):
+        set_today(col, 1)
+        core.catch_up(col)
+        assert all(due(col, c) == col.sched.today for c in a)
+        # Another device syncs up its copy from the day of the freeze.
+        col.set_config(core.STATE_KEY, stale)
+        assert core.days_to_catch_up(col) > 0
+        days, changes = core.catch_up(col)
+        assert days == 0 and changes == []
+        assert all(due(col, c) == col.sched.today for c in a)
+    assert json.loads(col.get_card(a[1]).custom_data)["x"] == 1
+
+    # State saved before 1.6.2 (no shift_from, cards unmarked): carries on
+    # from last_shift_day.
+    col2 = make_col()
+    b = add_cards(col2, "B", 2, due_in=0)
+    today = col2.sched.today
+    col2.set_config(core.STATE_KEY, {"freezes": [
+        {"deck": col2.decks.id("B"), "frozen_at": 1, "first_paused_day": today - 4,
+         "last_shift_day": today - 1}]})
+    days, _ = core.catch_up(col2)
+    assert days == 1 and all(due(col2, c) == today + 1 for c in b)
+    print("freeze survives old state ok")
+
+
 def test_freeze_keeps_its_decks():
     # The decks are fixed when the freeze starts: only A is frozen, B carries on,
     # even if the Decks setting changes later.
@@ -322,6 +359,17 @@ def test_ahead_learning_cards_use_real_due():
     assert core.ahead_info(col)["due_now"] == 0
     fc = core.forecast(col, [], 3)
     assert fc["ahead"][:3] == [0, 2, 0], fc
+    # An extra new card studied in the deck is on its learning steps, not left
+    # behind: no "due today" alert that day, but there is one if it's left overnight.
+    new = add_cards(col, "A", 1)
+    did, count = core.create_study_ahead(col, [], 1, 1)
+    assert col.get_card(new[0]).did == did
+    card = col.get_card(new[0])
+    card.start_timer()
+    col.sched.answerCard(card, 3)
+    assert col.get_card(new[0]).queue == 1 and core.ahead_info(col)["due_now"] == 0
+    set_today(col, 1)
+    assert core.ahead_info(col)["due_now"] >= 1
     print("ahead learning cards ok")
 
 
@@ -465,9 +513,13 @@ def test_naming_forecast_and_progress():
     # Study one card: it leaves the deck.
     card = col.get_card(cardio[0])
     card.start_timer()
+    card.timer_started -= 8  # an 8 s answer (zero-time reviews don't count)
     col.sched.answerCard(card, 3)
     info = core.ahead_info(col)
     assert info["left"] == 2 and info["done"] == 1, info
+    # Its review is Ahead work; tomorrow's two left still sit in the deck.
+    assert info["reviews_today"] == 1 and core.get_state(col)["ahead_cids"], info
+    assert core.forecast(col, [c], 7)["ahead"][1] == 2
 
     # Next day: the leftovers are now due today, and the deck is stale.
     set_today(col, 1)

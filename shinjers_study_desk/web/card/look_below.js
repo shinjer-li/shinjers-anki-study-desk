@@ -6,11 +6,12 @@
      one-by-one clozes, Image Occlusion masks), then brings the next filled section (Extra,
      AnKing tabs, {{hint:}} fields, <details>, or the blocks after the answer line) to the
      top of the screen, opening closed tabs that are ticked. A section taller than the screen
-     is paged through first. After the last one it goes back to the top. step(-1) goes back
+     is paged through first. After the last one it scrolls to the very end of the page, then
+     goes back to the top. step(-1) goes back
      a section, and at the top hides the last revealed IO mask. Python calls step() for the
      Next / Previous section keys (look_below/keys.py); it never rates.
-   A card too short to scroll a section to the top gets blank room at the bottom while
-   stepping. Where you are comes from the scroll position, so mouse scrolling in between
+   Nothing is added to the page: near the end a section stops where the page stops, as far up
+   as it can get. Where you are comes from the scroll position, so mouse scrolling in between
    is fine. */
 window.studyDeskLookBelow = window.studyDeskLookBelow || (function () {
   "use strict";
@@ -149,24 +150,6 @@ window.studyDeskLookBelow = window.studyDeskLookBelow || (function () {
   const start = (s) => docTop(sp().skipTitle && !s.closed && s.body ? s.body : s.el);
   const maxScroll = () => (document.scrollingElement || document.documentElement).scrollHeight - window.innerHeight;
 
-  // Blank room at the bottom so a section near the end can still come to the top.
-  function room(need) {
-    let r = document.getElementById("sd-sec-room");
-    if (!need) { if (r) r.remove(); return false; }
-    if (maxScroll() >= need && !r) return false;
-    if (!r) {
-      r = document.createElement("div");
-      r.id = "sd-sec-room";
-      r.setAttribute("aria-hidden", "true");
-      document.body.appendChild(r);
-    }
-    // Tall enough that the page can scroll to `need`; never shrinks while stepping.
-    const h = Math.ceil(need + window.innerHeight - docTop(r));
-    if (h <= r.offsetHeight) return false;
-    r.style.height = h + "px";
-    return true;
-  }
-
   function go(y) {
     window.scrollTo({ top: Math.max(0, Math.min(maxScroll(), y)), behavior: "smooth" });
   }
@@ -224,6 +207,8 @@ window.studyDeskLookBelow = window.studyDeskLookBelow || (function () {
 
     for (const s of list) {
       if (docTop(s.el) <= reading) continue;
+      // Near the page end a section can't reach the top; once it's as high as it goes, skip it.
+      if (!s.closed && Math.min(maxScroll(), start(s) - off) <= y + 2) continue;
       if (s.closed) {
         s.open();
         openedByUs.add(s.el);
@@ -233,10 +218,15 @@ window.studyDeskLookBelow = window.studyDeskLookBelow || (function () {
       const t = Math.max(0, start(s) - off);
       jumps++;
       const marked = c.mark && c.mark !== "off" && (c.markWhen === "every" || jumps === 1);
-      const move = () => { go(t); if (marked) afterScroll(() => mark(s.el)); };
-      // A smooth scroll started in the same frame still stops at the old page end.
-      if (room(t)) requestAnimationFrame(() => requestAnimationFrame(move)); else move();
+      go(t);
+      if (marked) afterScroll(() => mark(s.el));
       return report(s, list, "section");
+    }
+
+    // Past the last section but the page goes on (padding, a trailing image): to the very end.
+    if (y < maxScroll() - 2) {
+      go(maxScroll());
+      return report(null, list, "end");
     }
 
     // Past the last section: back to the top for another round.
@@ -245,7 +235,6 @@ window.studyDeskLookBelow = window.studyDeskLookBelow || (function () {
       openedByUs.clear();
     }
     go(0);
-    afterScroll(() => room(0));
     return report(null, list, "top");
   }
 
@@ -263,7 +252,7 @@ window.studyDeskLookBelow = window.studyDeskLookBelow || (function () {
 
   function report(s, list, what) {
     const r = { what, name: s ? s.name : "", index: s ? list.indexOf(s) + 1 : 0, total: list.length };
-    if (sp().showWhere) pill(what === "top" ? "Top" : `${r.name || "Section"} · ${r.index}/${r.total}` + (what === "more" ? " ↓" : ""));
+    if (sp().showWhere) pill(what === "top" ? "Top" : what === "end" ? "End" : `${r.name || "Section"} · ${r.index}/${r.total}` + (what === "more" ? " ↓" : ""));
     return r;
   }
 
@@ -330,7 +319,6 @@ window.studyDeskLookBelow = window.studyDeskLookBelow || (function () {
   function reset() {
     jumps = 0;
     openedByUs = new Set();
-    room(0);
   }
 
   // ── from Python ──────────────────────────────────────────────────────────
@@ -355,7 +343,7 @@ window.studyDeskLookBelow = window.studyDeskLookBelow || (function () {
   function start_() {
     // Our own elements coming and going aren't a reason to look again.
     const ours = (n) => n.classList && (n.classList.contains("sd-lb") || n.classList.contains("sd-arrive")
-      || n.classList.contains("sd-sec-pill") || n.id === "sd-sec-room");
+      || n.classList.contains("sd-sec-pill"));
     const mine = (r) => {
       if (sig && sig.contains(r.target)) return true;
       if (r.type === "childList" && r.target.closest && r.target.closest(".sd-sec-pill")) return true;

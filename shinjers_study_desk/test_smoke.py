@@ -253,6 +253,38 @@ titles = [s["title"] for s in stab.data(None)["sections"]]
 assert titles[:3] == ["Window", "Status bar on the Decks screen", "Study Day"], titles
 stab.reveal = "status_bar"
 assert stab.data(None)["reveal"] == "status_bar" and stab.data(None)["reveal"] is None
+# Study ahead: its own row, like Today's; Tomorrow counts its cards until they're studied.
+ahead_cids = []
+for i in range(3):
+    n = col.new_note(col.models.by_name("Basic"))
+    n["Front"], n["Back"] = f"ahead {i}", "a"
+    col.add_note(n, col.decks.id("Default"))
+    c = n.cards()[0]
+    c.type, c.queue, c.ivl, c.due = 2, 2, 10, col.sched.today + 1
+    col.update_card(c)
+    ahead_cids.append(c.id)
+def rows_of(html):
+    return html.split('<div class="sdk-grid">')[1]
+assert "<b>4</b> due" in rows_of(sd.banner.banner_html())  # 1 new + 3 reviews tomorrow
+sd.core.create_study_ahead(col, [], days=1, extra_new=0)
+bar = rows_of(sd.banner.banner_html())
+assert 'Ahead</span><span class="sdk-cnt"><b>3</b> left' in bar and "<b>4</b> due" in bar, bar
+assert "sdk-track" not in bar and "sdk-head" not in bar, bar
+c = col.get_card(ahead_cids[0])
+c.start_timer()
+c.timer_started -= 8
+col.sched.answerCard(c, 3)
+bar = rows_of(sd.banner.banner_html())
+assert "<b>2</b> left" in bar and "Done <b>1</b>" in bar and "<b>3</b> due" in bar, bar
+assert ">Today</span><span class=\"sdk-cnt\"><b>1</b> left" in bar, bar  # the Ahead review isn't in Today's Done
+assert bar.split("Tomorrow")[0].count("Done <b>") == 0, bar
+# Extra new cards studied ahead: New in its row; Tomorrow's new cards stay put.
+sd.core.create_study_ahead(col, [], days=1, extra_new=1)
+bar = rows_of(sd.banner.banner_html())
+assert "<b>3</b> left" in bar.split("Ahead</span>")[1] and "New <b>1</b>" in bar.split("Ahead</span>")[1], bar
+assert "<b>3</b> due" in bar, bar
+sd.core.remove_study_ahead(col)
+col.remove_cards_and_orphaned_notes(ahead_cids)
 print("status bar: render ok")
 
 # Freezing one deck: the bar, the tab and the deck list all name just that deck.
